@@ -134,11 +134,11 @@ function Row.new(ctx, config)
 		Control = control,
 	}
 
-	function row.SetTitle(text)
+	row.SetTitle = function(text)
 		title.Text = tostring(text or "")
 	end
 
-	function row.SetDesc(text)
+	row.SetDesc = function(text)
 		if desc == nil then
 			return
 		end
@@ -155,7 +155,7 @@ function Row.new(ctx, config)
 		end
 	end
 
-	function row.Destroy()
+	row.Destroy = function()
 		root:Destroy()
 	end
 

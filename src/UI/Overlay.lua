@@ -187,12 +187,13 @@ function Overlay:Open(opts)
 		end
 	end)
 
+	local manager = self
 	local handle = {
 		Instance = content,
 	}
-	function handle.Close()
-		if self._current == record then
-			self:Close()
+	handle.Close = function()
+		if manager._current == record then
+			manager:Close()
 		end
 	end
 	return handle
