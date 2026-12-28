@@ -1,5 +1,5 @@
 -- Window: ScreenGui, panel with corner brackets, titlebar, drag, viewport fit,
--- open/close lifecycle, flags/config persistence and destroy.
+-- open/close lifecycle, tabs/sidebar, flags/config persistence and destroy.
 local Signal = require("Core.Signal")
 local Util = require("Core.Util")
 local Theme = require("Core.Theme")
@@ -10,6 +10,8 @@ local New = require("Core.New")
 local Host = require("Core.Host")
 local Icons = require("Core.Icons")
 local Overlay = require("UI.Overlay")
+local Sidebar = require("UI.Sidebar")
+local Tab = require("UI.Tab")
 
 local Window = {}
 Window.__index = Window
@@ -418,6 +420,16 @@ function Window.new(config)
 
 	window.Overlay = Overlay.new(window)
 
+	window.Sidebar = Sidebar.new(window)
+	window.ContentArea = New("Frame", {
+		Name = "ContentArea",
+		Position = UDim2.new(0, theme.SidebarWidth, 0, 0),
+		Size = UDim2.new(1, -theme.SidebarWidth, 1, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Parent = body,
+	})
+
 	local uis = game:GetService("UserInputService")
 	window._uis = uis
 
@@ -748,6 +760,65 @@ function Window:IsOpen()
 	return self._open == true
 end
 
+function Window:Tab(config)
+	if self._destroyed then
+		return nil
+	end
+	local tab = Tab.new(self, config)
+	self.Tabs[#self.Tabs + 1] = tab
+	tab.Index = #self.Tabs
+	tab.LayoutOrder = #self.Tabs
+	if tab.Button ~= nil then
+		tab.Button.LayoutOrder = #self.Tabs
+	end
+	if self.Sidebar ~= nil then
+		self.Sidebar:AddTab(tab)
+	end
+	if #self.Tabs == 1 then
+		self:SelectTab(tab)
+	end
+	return tab
+end
+
+function Window:SelectTab(target)
+	if self._destroyed then
+		return nil
+	end
+	local tab = nil
+	if type(target) == "number" then
+		tab = self.Tabs[target]
+	elseif type(target) == "table" then
+		tab = target
+	end
+	if tab == nil then
+		return nil
+	end
+	if tab.Window ~= self or tab._destroyed == true then
+		return nil
+	end
+	if self.SelectedTab == tab then
+		return tab
+	end
+
+	if self.Overlay ~= nil then
+		self.Overlay:Close()
+	end
+
+	local previous = self.SelectedTab
+	if previous ~= nil and previous.Scroller ~= nil then
+		previous.Scroller.Visible = false
+	end
+	if tab.Scroller ~= nil then
+		tab.Scroller.Visible = true
+	end
+
+	if self.Sidebar ~= nil then
+		self.Sidebar:SetActive(tab)
+	end
+	self.SelectedTab = tab
+	return tab
+end
+
 function Window:SetToggleKey(keyCode)
 	self.ToggleKey = keyCode
 end
@@ -887,6 +958,11 @@ function Window:Destroy()
 	self.Tabs = {}
 	self.SearchEntries = {}
 	self.SelectedTab = nil
+
+	if self.Sidebar ~= nil then
+		Util.safeCall(self.Sidebar.Destroy, self.Sidebar)
+		self.Sidebar = nil
+	end
 
 	local openButton = self.OpenButton
 	self.OpenButton = nil

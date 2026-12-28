@@ -1,0 +1,189 @@
+-- Sidebar: search field, tab list and search results container.
+local New = require("Core.New")
+local Icons = require("Core.Icons")
+
+local Sidebar = {}
+Sidebar.__index = Sidebar
+
+local MARGIN = 8
+local SEARCH_HEIGHT = 34
+local SEARCH_PADDING = 8
+local SEARCH_ICON_SIZE = 14
+local SEARCH_ICON_X = 10
+local SEARCH_TEXT_X = 30
+local SEARCH_TEXT_RIGHT = 8
+local TAB_LIST_TOP = 52
+local TAB_LIST_GAP = 4
+
+function Sidebar.new(window)
+	local theme = window.Theme
+
+	local searchIcon = New("ImageLabel", {
+		Name = "Icon",
+		Size = UDim2.fromOffset(SEARCH_ICON_SIZE, SEARCH_ICON_SIZE),
+		Position = UDim2.new(0, SEARCH_ICON_X, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Image = Icons.resolve("search") or "",
+		ImageColor3 = theme.TextSecondary,
+		ImageTransparency = theme.TextSecondaryTransparency,
+		ScaleType = Enum.ScaleType.Fit,
+	})
+
+	local searchBox = New("TextBox", {
+		Name = "SearchBox",
+		Position = UDim2.new(0, SEARCH_TEXT_X, 0, 0),
+		Size = UDim2.new(1, -(SEARCH_TEXT_X + SEARCH_TEXT_RIGHT), 1, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ClearTextOnFocus = false,
+		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Regular),
+		TextSize = theme.TextBody,
+		TextColor3 = theme.TextPrimary,
+		TextTransparency = theme.TextPrimaryTransparency,
+		PlaceholderText = "Search…",
+		PlaceholderColor3 = theme.TextSecondary,
+		Text = "",
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+	})
+
+	local searchContainer = New("Frame", {
+		Name = "Search",
+		Position = UDim2.new(0, MARGIN, 0, MARGIN),
+		Size = UDim2.new(1, -(MARGIN * 2), 0, SEARCH_HEIGHT),
+		BackgroundColor3 = theme.ControlColor,
+		BackgroundTransparency = theme.ControlTransparency,
+		BorderSizePixel = 0,
+	}, {
+		New("UICorner", {
+			CornerRadius = UDim.new(0, theme.RadiusControl),
+		}),
+		searchIcon,
+		searchBox,
+	})
+
+	local listSize = UDim2.new(1, -(MARGIN * 2), 1, -(TAB_LIST_TOP + MARGIN))
+	local listPosition = UDim2.new(0, MARGIN, 0, TAB_LIST_TOP)
+
+	local tabList = New("Frame", {
+		Name = "TabList",
+		Position = listPosition,
+		Size = listSize,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+	}, {
+		New("UIListLayout", {
+			FillDirection = Enum.FillDirection.Vertical,
+			Padding = UDim.new(0, TAB_LIST_GAP),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+
+	local results = New("Frame", {
+		Name = "Results",
+		Position = listPosition,
+		Size = listSize,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Visible = false,
+	})
+
+	local instance = New("Frame", {
+		Name = "Sidebar",
+		Position = UDim2.new(0, 0, 0, 0),
+		Size = UDim2.new(0, theme.SidebarWidth, 1, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+		Parent = window.Body,
+	}, {
+		searchContainer,
+		tabList,
+		results,
+	})
+
+	return setmetatable({
+		Instance = instance,
+		SearchContainer = searchContainer,
+		SearchBox = searchBox,
+		SearchIcon = searchIcon,
+		TabList = tabList,
+		Results = results,
+		Tabs = {},
+		_window = window,
+		_theme = theme,
+		_destroyed = false,
+	}, Sidebar)
+end
+
+function Sidebar:AddTab(tab)
+	if self._destroyed or tab == nil or tab.Button == nil then
+		return
+	end
+	if not table.find(self.Tabs, tab) then
+		self.Tabs[#self.Tabs + 1] = tab
+	end
+	local button = tab.Button
+	local order = tab.LayoutOrder or tab.Index or #self.Tabs
+	button.LayoutOrder = order
+	button.Parent = self.TabList
+end
+
+function Sidebar:SetActive(activeTab)
+	if self._destroyed then
+		return
+	end
+	local theme = self._theme
+	for index = 1, #self.Tabs do
+		local tab = self.Tabs[index]
+		local active = tab == activeTab
+		tab.Active = active
+
+		local button = tab.Button
+		if button ~= nil and button.Parent ~= nil then
+			if active then
+				button.BackgroundColor3 = theme.Accent
+				button.BackgroundTransparency = 0
+			else
+				button.BackgroundTransparency = 1
+			end
+		end
+
+		local label = tab.Label
+		if label ~= nil and label.Parent ~= nil then
+			if active then
+				label.TextColor3 = theme.OnAccent
+				label.TextTransparency = 0
+			else
+				label.TextColor3 = theme.TextSecondary
+				label.TextTransparency = theme.TextSecondaryTransparency
+			end
+		end
+
+		local icon = tab.IconLabel
+		if icon ~= nil and icon.Parent ~= nil then
+			if active then
+				icon.ImageColor3 = theme.OnAccent
+				icon.ImageTransparency = 0
+			else
+				icon.ImageColor3 = theme.TextSecondary
+				icon.ImageTransparency = theme.TextSecondaryTransparency
+			end
+		end
+	end
+end
+
+function Sidebar:Destroy()
+	if self._destroyed then
+		return
+	end
+	self._destroyed = true
+	table.clear(self.Tabs)
+	if self.Instance ~= nil then
+		self.Instance:Destroy()
+	end
+end
+
+return Sidebar
