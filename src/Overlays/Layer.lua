@@ -129,8 +129,4 @@ function Layer.popDialog(dialog)
 	end
 end
 
-function Layer.dialogDepth()
-	return #stack
-end
-
 return Layer

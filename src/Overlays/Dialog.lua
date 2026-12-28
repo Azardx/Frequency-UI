@@ -17,6 +17,13 @@ local BUTTON_WIDTH = 92
 local BUTTON_HEIGHT = 30
 local BUTTON_GAP = 8
 local DIALOG_BASE_ZINDEX = 10
+local nextDialogZIndex = DIALOG_BASE_ZINDEX
+
+local function allocateDialogZIndex()
+	local scrimZIndex = nextDialogZIndex
+	nextDialogZIndex = scrimZIndex + 2
+	return scrimZIndex
+end
 
 local function toText(value)
 	if type(value) == "string" then
@@ -49,7 +56,7 @@ function Dialog.show(config, theme, lowPower)
 	end
 
 	local gui = Layer.get()
-	local scrimZIndex = DIALOG_BASE_ZINDEX + Layer.dialogDepth() * 2
+	local scrimZIndex = allocateDialogZIndex()
 
 	local dismissible = config.Dismissible ~= false
 	local closed = false
