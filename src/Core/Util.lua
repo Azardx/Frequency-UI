@@ -28,6 +28,14 @@ local function deepEqual(a, b, seen)
 	if rawequal(a, b) then
 		return true
 	end
+	local kindA = typeof(a)
+	local kindB = typeof(b)
+	if kindA == "Color3" or kindB == "Color3" then
+		if kindA == "Color3" and kindB == "Color3" then
+			return a.R == b.R and a.G == b.G and a.B == b.B
+		end
+		return false
+	end
 	if type(a) ~= "table" or type(b) ~= "table" then
 		return false
 	end
