@@ -75,6 +75,10 @@ A entrega é um **arquivo único** `dist/FrequencyUI.lua`, carregável com
 
 ## 6. Direção visual
 
+As três prints do S7x fornecidas na conversa são a referência de estilo (não fazem parte do
+repositório); **os valores e a anatomia escritos nesta seção são a barra acordada e verificável** —
+a QA visual (Tasks 18 e 20 do plano) tira screenshots do build e compara com esta seção.
+
 **Anatomia da janela (Carbon):** `Root` sem escala (posição em offset, centralizada ao abrir) →
 `Panel` (preenchimento `#0B0C0E` com transparência 0.12, raio 20, `UIStroke` branco 1px a 0.86 de
 transparência, `ClipsDescendants`) com `UIScale` para fit de viewport e animação de abrir/fechar
@@ -255,7 +259,7 @@ Frequency:Destroy()
 
 **Elementos de `Section` e handles.** Todos retornam handle com `Instance`, `Destroy()`;
 interativos também têm `Get()`, `Set(valor)`, `OnChanged(fn) -> Connection`.
-- `Button{Title, Desc?, Icon?, Variant="Default"|"Accent"|"Danger", Callback}` (sem estado).
+- `Button{Title, Desc?, Variant="Default"|"Accent"|"Danger", Callback}` (sem estado; sem ícone na linha no v1).
 - `Toggle{Title, Desc?, Default=false, Flag?, Callback}` — `Set(bool)`.
 - `Slider{Title, Desc?, Min=0, Max=100, Default=Min, Step=1, Suffix="", Flag?, Callback}`.
 - `Dropdown{Title, Desc?, Values, Default?, Multi=false, Flag?, Callback}` — `Values` strings ou
@@ -265,7 +269,7 @@ interativos também têm `Get()`, `Set(valor)`, `OnChanged(fn) -> Connection`.
   clique, Esc cancela, Backspace/Delete limpa; `Window.CapturingKey` bloqueia o toggle key.
 - `ColorPicker{Title, Desc?, Default=Color3, Flag?, Callback}` — popover; valor `Color3`.
 - `ProgressBar{Title?, Value=0, Max=100}` — `Set(v)`, `Get()`, `SetMax(max)`.
-- `Paragraph{Title?, Desc?, Icon?}`; `Divider{}`; `Space{Size=4}`.
+- `Paragraph{Title?, Desc?}`; `Divider{}`; `Space{Size=4}`.
 - Flags: `Flag` opcional; sem Flag o estado é local. `LoadConfig`/`SetFlag` atualizam visuais.
 
 **Persistência por elemento:** valores devem ser serializáveis (boolean, number, string, tabelas
