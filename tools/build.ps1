@@ -220,10 +220,100 @@ function Get-ModuleSources {
 	return $sb.ToString()
 }
 
+$AliasAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+$DistRequirePattern = [regex]'__require\("([\w\.]+)"\)'
+$DistReservedPattern = [regex]'\b(_r|_m|_c|_l)\b'
+
+function Get-ModuleAlias([int]$Index) {
+	$n = $Index
+	$out = ""
+	while ($true) {
+		$out = [string]$AliasAlphabet[$n % 62] + $out
+		$n = [int][Math]::Floor($n / 62) - 1
+		if ($n -lt 0) {
+			break
+		}
+	}
+	return $out
+}
+
+function Get-ModuleAliasMap {
+	$map = @{}
+	$index = 0
+	foreach ($key in $Modules.Keys) {
+		$map[$key] = Get-ModuleAlias $index
+		$index += 1
+	}
+	return $map
+}
+
+function Get-DistPrelude {
+	$lines = @(
+		"local _m = {}",
+		"local _c = {}",
+		"local _l = {}",
+		"",
+		"local function _r(n)",
+		"`tif _l[n] then",
+		"`t`treturn _c[n]",
+		"`tend",
+		"`tlocal f = _m[n]",
+		"`tif not f then",
+		"`t`terror(`"module not found: `" .. n, 2)",
+		"`tend",
+		"`t_l[n] = true",
+		"`t_c[n] = f(_r)",
+		"`treturn _c[n]",
+		"end"
+	)
+	return ($lines -join "`n") + "`n"
+}
+
+function Replace-DistRequires([string]$Source, $AliasMap, [string]$OwnerKey) {
+	$sb = New-Object System.Text.StringBuilder($Source.Length)
+	$last = 0
+	foreach ($m in $DistRequirePattern.Matches($Source)) {
+		$target = $m.Groups[1].Value
+		if (-not $AliasMap.ContainsKey($target)) {
+			throw "Unknown required module '$target' in '$OwnerKey'"
+		}
+		[void]$sb.Append($Source.Substring($last, $m.Index - $last))
+		[void]$sb.Append('_r("')
+		[void]$sb.Append($AliasMap[$target])
+		[void]$sb.Append('")')
+		$last = $m.Index + $m.Length
+	}
+	if ($last -eq 0) {
+		return $Source
+	}
+	[void]$sb.Append($Source.Substring($last))
+	return $sb.ToString()
+}
+
+function Get-DistModuleSources($AliasMap) {
+	$sb = New-Object System.Text.StringBuilder
+	foreach ($key in $Modules.Keys) {
+		$alias = $AliasMap[$key]
+		$withRequires = Rewrite-Requires $Modules[$key]
+		$body = (Replace-DistRequires $withRequires $AliasMap $key).TrimEnd("`n")
+		[void]$sb.Append("`n_m[`"$alias`"] = function(_r)`n")
+		[void]$sb.Append($body)
+		[void]$sb.Append("`nend`n")
+	}
+	return $sb.ToString()
+}
+
 function Get-DistBody {
 	$Modules.Clear()
 	Add-Module "Init"
-	$bundle = (Get-Prelude) + (Get-ModuleSources) + "`nreturn __require(`"Init`")`n"
+	foreach ($key in $Modules.Keys) {
+		if ($DistReservedPattern.IsMatch($Modules[$key])) {
+			throw "Reserved dist bundle identifier (_r/_m/_c/_l) occurs in module '$key'"
+		}
+	}
+	$aliasMap = Get-ModuleAliasMap
+	$initAlias = $aliasMap["Init"]
+	$bundle = (Get-DistPrelude) + (Get-DistModuleSources $aliasMap) + "`nreturn _r(`"$initAlias`")`n"
 	return (ConvertTo-MinifiedLuau $bundle)
 }
 
