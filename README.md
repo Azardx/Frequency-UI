@@ -37,13 +37,13 @@ O tema padrão, **Carbon**, é um vidro escuro translúcido (`#0B0C0E` com trans
  └──────────────────────────────────────────────────────────┘
 ```
 
-- **Sidebar (208 px):** campo de busca (`Search…`, 34 px) e lista de abas em linhas de 36 px. A aba ativa é uma **pill sólida** na cor de acento com texto e ícone em `OnAccent` (no Carbon: fundo branco, texto escuro).
+- **Sidebar (208 px):** campo de busca (`Search…`, 34 px) e lista de abas em linhas de 36 px. A aba ativa é um **botão sólido com cantos arredondados** (raio 10) na cor de acento com texto e ícone em `OnAccent` (no Carbon: fundo branco, texto escuro).
 - **Área de conteúdo:** fundo transparente, rolagem própria por aba, padding de 16 px. Cada seção é um card com raio 14, header com chevron e título, e corpo com espaçamento de 6 px (ou grade de 2 colunas).
 - **Linhas de controle:** superfície clara translúcida com raio 12, barra de acento vertical 3×16 px à esquerda, título e descrição à esquerda e controle à direita. Altura de 56 px com descrição, 44 px sem.
-- **Controles:** Toggle em trilho pill com knob animado; Slider com trilho fino, preenchimento e knob na cor de acento e valor numérico ao lado; Dropdown em pill; Input e Keybind em campos de 28 px; ColorPicker em amostra quadrada que abre o popover; Button em três variantes (`Default`, `Accent`, `Danger`); ProgressBar em trilho pill.
+- **Controles:** Toggle em trilho pill com knob animado; Slider com trilho fino, preenchimento e knob na cor de acento e valor numérico ao lado; Dropdown em botão de 28 px com cantos arredondados (raio 8); Input e Keybind em campos de 28 px; ColorPicker em amostra quadrada que abre o popover; Button em três variantes (`Default`, `Accent`, `Danger`); ProgressBar em trilho pill.
 - **Popovers:** flutuam em `OverlayFrame`, acima do body e dentro do painel (acompanham a escala do auto-fit), com scrim transparente que fecha ao clicar fora. Dropdown e ColorPicker se reposicionam ao rolar a página ou arrastar a janela.
-- **Snow (tema claro):** vidro claro `#F2F3F5` (transparência 0.04), texto e strokes escuros `#0B0C0E`, superfícies e controles em preto translúcido e acento `#0B0C0E` (a pill ativa fica escura com texto branco). Cores de status são iguais nos dois temas: `Success` `#30D158`, `Warning` `#FFD60A`, `Error` `#FF453A`, `Info` `#0A84FF`.
-- **Acento:** qualquer `Color3` em `Accent` recolore barras do logo, pill ativa, barras laterais das linhas, toggles, sliders, progresso, checks e botões de acento; o texto sobre o acento (`OnAccent`) é escolhido automaticamente por contraste.
+- **Snow (tema claro):** vidro claro `#F2F3F5` (transparência 0.04), texto e strokes escuros `#0B0C0E`, superfícies e controles em preto translúcido e acento `#0B0C0E` (a aba ativa fica escura com texto branco). Cores de status são iguais nos dois temas: `Success` `#30D158`, `Warning` `#FFD60A`, `Error` `#FF453A`, `Info` `#0A84FF`.
+- **Acento:** qualquer `Color3` em `Accent` recolore barras do logo, aba ativa, barras laterais das linhas, toggles, sliders, progresso, checks e botões de acento; o texto sobre o acento (`OnAccent`) é escolhido automaticamente por contraste.
 
 ## Instalação
 
@@ -124,7 +124,10 @@ local window = Frequency:CreateWindow({
 Por padrão (`Folder = nil`) a janela **não** persiste nada: `SaveConfig`/`LoadConfig`/`DeleteConfig` retornam `false`, `ListConfigs()` retorna `{}` e nenhum arquivo é escrito. Para ativar, passe um nome de pasta:
 
 ```lua
+-- continuação do exemplo de instalação (Frequency já está definido)
 local window = Frequency:CreateWindow({ Title = "Meu Hub", Folder = "MeuHub" })
+local tab = window:Tab({ Title = "Início", Icon = "house" })
+local section = tab:Section({ Title = "Visuals" })
 
 local toggle = section:Toggle({ Title = "ESP", Flag = "esp", Default = false })
 local slider = section:Slider({ Title = "Alcance", Min = 50, Max = 500, Flag = "range", Default = 200 })
@@ -142,7 +145,7 @@ window:DeleteConfig("pvp")
 - **Arquivo:** `Frequency/<Folder>.json`, com `{"version": 1, "flags": {...}, "configs": {...}}`. `Color3` é gravado como `{"__type": "Color3", "r": ..., "g": ..., "b": ...}`.
 - **Flags carregadas** valem como valor inicial dos elementos com `Flag` (têm prioridade sobre `Default`). Elementos sem `Flag` guardam estado local.
 - **Gravação:** mudanças de flag são gravadas com debounce de 0,4 s; `SaveConfig`/`DeleteConfig` gravam imediatamente; `window:Destroy()` grava pendências. A leitura/escrita usa `isfile`/`readfile`/`writefile` do executor dentro de `pcall`; sem essas funções, os snapshots funcionam só em memória.
-- **Tolerância:** JSON corrompido, entradas com tipo errado, números não finitos e `Color3` fora de `0..1` são ignorados, e os elementos usam o `Default`.
+- **Tolerância:** entradas com tipo ou estrutura errada e `Color3` fora de `0..1` são ignoradas individualmente (o elemento usa o `Default`). Já um JSON malformado, incluindo um número fora do intervalo representável como `1e999`, invalida o **arquivo inteiro**: todas as flags e configs voltam aos padrões e nada do arquivo é aproveitado.
 - **Serialização:** use apenas `boolean`, `number` finito, `string`, `Color3` e tabelas desses valores em flags; funções e Instances fazem a gravação falhar silenciosamente.
 - `LoadConfig` nunca chama `Callback`, mas atualiza os visuais e dispara `OnChanged`/`OnFlag` das flags que mudaram.
 
@@ -178,11 +181,11 @@ O que muda:
 
 ## Performance
 
-- **Zero loops por frame:** o código não usa `RenderStepped`, `Heartbeat` ou `Stepped`. Toda reatividade é por eventos (`Activated`, `InputBegan`, `FocusLost`, `GetPropertyChangedSignal`) e os tweens são pontuais: abertura/fechamento da janela e de toasts/diálogos (0,12 s e 0,18 s), knob do Toggle (0,12 s), hover do Button e flash de busca (0,45 s).
+- **Zero loops por frame:** o código não usa `RenderStepped`, `Heartbeat` ou `Stepped`. Toda reatividade é por eventos (`Activated`, `InputBegan`, `FocusLost`, `GetPropertyChangedSignal`) e os tweens são pontuais: abertura/fechamento da janela e de toasts/diálogos (0,12 s e 0,18 s), knob do Toggle (0,12 s), hover do Button (0,12 s) e flash de busca (0,45 s).
 - **Sem efeitos caros:** não usa `CanvasGroup`, `UIBlur`, partículas nem `GuiObject.Draggable`; o arrasto da janela e do OpenButton é manual.
 - **Abas inativas** ficam apenas com `Scroller.Visible = false` (nunca são recriadas); com a janela fechada, o `ScreenGui` permanece, o `Root` fica invisível e o overlay fechado.
 - **Sob demanda:** o popover de Dropdown/ColorPicker só é construído ao abrir; a busca roda apenas no evento de texto e usa um pool de até 40 linhas; menus e listas usam rolagem nativa.
-- **Meta de desempenho:** com o demo completo (mais de 90 elementos) aberto, manter em média **≥ 95% dos FPS** medidos com a UI fechada, sem erros no console. Ative `LowPower = true` para cortar os tweens restantes.
+- **Meta de desempenho:** com o demo completo, de 36 elementos, aberto, manter em média **≥ 95% dos FPS** medidos com a UI fechada, sem erros no console. Ative `LowPower = true` para cortar os tweens restantes.
 
 ## Como buildar e testar
 

@@ -71,7 +71,7 @@ conn.Disconnect()
 - **Com `Flag`**: o valor vive no store da janela (`window.Store`). Se a flag já existir (por exemplo, carregada do arquivo via `Folder` ou definida antes com `SetFlag`), o elemento usa esse valor em vez de `Default`; caso contrário grava `Default` no store. `handle.Set`, `SetFlag` e `LoadConfig` mantêm o visual sincronizado, e elementos que compartilham a mesma `Flag` ficam sincronizados entre si.
 - **Sem `Flag`**: o estado é local ao elemento (`GetFlag` não o enxerga).
 - Valores de flag devem ser serializáveis: `boolean`, `number` finito, `string`, `Color3` e tabelas (arrays/mapas) desses valores. Funções e Instances não são suportadas (falham na serialização — veja [Persistência](#persistência-e-formato-do-arquivo)).
-- Dados inválidos no arquivo são descartados no carregamento (o elemento usa o `Default`). Valores de tipo inesperado em flags não derrubam a UI: cada componente valida/coage o valor (Toggle usa `not not`, Slider ignora não-números, ColorPicker exige `Color3`, Dropdown valida contra `Values`, Input/Keybind convertem).
+- Dados inválidos no arquivo são descartados no carregamento (o elemento usa o `Default`; veja [Tolerância a dados inválidos](#tolerância-a-dados-inválidos)). Valores de tipo inesperado em flags não derrubam a UI: cada componente valida/coage o valor (Toggle usa `not not`, Slider ignora não-números, ColorPicker exige `Color3`, Input/Keybind convertem). O Dropdown valida contra `Values` em `Set`/`Select`/`Refresh`/`Default`; porém, um valor que já esteja no store (carregado do arquivo ou definido com `SetFlag`) é adotado como está por `State.new`, então `Get()` pode retornar um valor fora de `Values` (no modo único o rótulo mostra `tostring(value)`; no multi, a contagem).
 
 ### Erros e limpeza
 
@@ -436,7 +436,7 @@ Handle:
 
 ### Dropdown
 
-Botão pill 170×28 que abre uma lista em popover no overlay da janela. Suporta seleção única ou múltipla.
+Botão de controle arredondado (raio 8, `RadiusSmall`) de 170×28 que abre uma lista em popover no overlay da janela. Suporta seleção única ou múltipla.
 
 | Config | Tipo | Padrão | Descrição |
 | --- | --- | --- | --- |
@@ -485,7 +485,7 @@ Handle:
 
 ### Keybind
 
-Botão pill 110×28 que captura a próxima tecla do teclado.
+Botão de controle arredondado (raio 8, `RadiusSmall`) de 110×28 que captura a próxima tecla do teclado.
 
 | Config | Tipo | Padrão | Descrição |
 | --- | --- | --- | --- |
@@ -730,7 +730,7 @@ Créditos: Lucide (ISC) — asset IDs de `Footagesus/Icons` (MIT).
 
 Temas disponíveis: **`Carbon`** (escuro, padrão) e **`Snow`** (claro). O tema (e o `Accent` opcional) é fixado em `CreateWindow`; não há troca em runtime. Nome desconhecido emite `warn` e cai para `Carbon`.
 
-`Accent` pode ser qualquer `Color3`; `OnAccent` é derivado por contraste: luminância `0.2126·R + 0.7152·G + 0.0722·B`; se `> 0.5` → `#0B0C0E`, senão branco. `Accent`/`OnAccent` são usados nas barras do logo, aba ativa (pill), barras de acento e títulos em `Button` `Accent`, trilho/knob do Toggle, preenchimento/knob do Slider, ícone `check`, barra do ProgressBar, barra de toast `Default`, botões `Accent` de Dialog e flash de busca.
+`Accent` pode ser qualquer `Color3`; `OnAccent` é derivado por contraste: luminância `0.2126·R + 0.7152·G + 0.0722·B`; se `> 0.5` → `#0B0C0E`, senão branco. `Accent`/`OnAccent` são usados nas barras do logo, aba ativa, barras de acento e títulos em `Button` `Accent`, trilho/knob do Toggle, preenchimento/knob do Slider, ícone `check`, barra do ProgressBar, barra de toast `Default`, botões `Accent` de Dialog e flash de busca.
 
 ### Paletas
 
@@ -817,12 +817,13 @@ Exemplo ilustrativo (o arquivo real é gravado compacto, sem quebras de linha ne
 
 ### Tolerância a dados inválidos
 
-Na leitura, o arquivo inteiro é descartado se o JSON for inválido ou a raiz não for um objeto. Dentro de um objeto válido, cada item inválido é ignorado individualmente:
+Na leitura, quatro situações descartam o **arquivo inteiro** (todas as flags e configs voltam aos padrões, ou seja, os elementos usam seus `Default`): JSON malformado, raiz que não seja um objeto, número fora do intervalo representável (ex.: `1e999` — `JSON.decode` falha e retorna `nil`) e falha na leitura do arquivo. Nada do conteúdo é aproveitado nesses casos.
+
+Dentro de um objeto JSON válido, entradas com tipo ou estrutura errada são ignoradas individualmente, sem afetar as demais:
 
 - `flags` que não seja objeto → `{}`.
-- Valores que não sejam `string`/`number` finito/`boolean`/tabela → descartados.
-- Números não finitos (ex.: `1e999`) → descartados.
-- `{ "__type": "Color3", r, g, b }` com `r`/`g`/`b` não numéricos, não finitos ou fora de `0..1` → descartado (não vira cor parcial).
+- Valores que não sejam `string`/`number` finito/`boolean`/tabela (por exemplo, `null`) → descartados.
+- `{ "__type": "Color3", r, g, b }` com `r`/`g`/`b` não numéricos ou fora de `0..1` → descartado (não vira cor parcial).
 - `configs` que não seja objeto → `{}`; snapshots cujo nome não seja string não vazia, ou que não sejam tabela, ou que sejam marcadores `Color3` → descartados.
 - Flags desconhecidas são mantidas no store (não causam erro em nenhum elemento) e voltam a ser gravadas.
 
