@@ -1,0 +1,320 @@
+-- Slider row: draggable pill track, accent fill, knob and value label.
+local Row = require("UI.Row")
+local State = require("Core.State")
+local Util = require("Core.Util")
+local New = require("Core.New")
+
+local Slider = {}
+
+local CONTROL_WIDTH = 190
+local CONTROL_HEIGHT = 28
+local TRACK_WIDTH = 140
+local TRACK_HEIGHT = 6
+local KNOB_SIZE = 14
+local KNOB_HALF = KNOB_SIZE / 2
+local KNOB_Y = 7
+local LABEL_X = 146
+local LABEL_WIDTH = 44
+
+local function isFiniteNumber(value)
+	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+function Slider(ctx, config)
+	config = config or {}
+	local theme = ctx.Theme
+	local row = Row.new(ctx, {
+		Title = config.Title,
+		Desc = config.Desc,
+	})
+
+	local minValue = isFiniteNumber(config.Min) and config.Min or 0
+	local maxValue = isFiniteNumber(config.Max) and config.Max or 100
+	if maxValue < minValue then
+		maxValue = minValue
+	end
+	local stepValue = isFiniteNumber(config.Step) and config.Step or 1
+	local defaultRaw = isFiniteNumber(config.Default) and config.Default or minValue
+	local snapDefault = Util.snap(defaultRaw, minValue, maxValue, stepValue)
+	local suffix = config.Suffix
+	if suffix == nil then
+		suffix = ""
+	else
+		suffix = tostring(suffix)
+	end
+
+	local state = State.new(ctx.Store, config.Flag, snapDefault)
+
+	local fill = New("Frame", {
+		Name = "Fill",
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(0, TRACK_HEIGHT),
+		BackgroundColor3 = theme.Accent,
+		BackgroundTransparency = 0,
+		BorderSizePixel = 0,
+	}, {
+		New("UICorner", {
+			CornerRadius = UDim.new(0, theme.RadiusPill),
+		}),
+	})
+
+	local track = New("Frame", {
+		Name = "Track",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 0, 0.5, 0),
+		Size = UDim2.fromOffset(TRACK_WIDTH, TRACK_HEIGHT),
+		BackgroundColor3 = theme.TrackColor,
+		BackgroundTransparency = theme.TrackTransparency,
+		BorderSizePixel = 0,
+	}, {
+		New("UICorner", {
+			CornerRadius = UDim.new(0, theme.RadiusPill),
+		}),
+		fill,
+	})
+
+	local knob = New("Frame", {
+		Name = "Knob",
+		Size = UDim2.fromOffset(KNOB_SIZE, KNOB_SIZE),
+		Position = UDim2.fromOffset(-KNOB_HALF, KNOB_Y),
+		BackgroundColor3 = theme.Accent,
+		BackgroundTransparency = 0,
+		BorderSizePixel = 0,
+	}, {
+		New("UICorner", {
+			CornerRadius = UDim.new(0, theme.RadiusPill),
+		}),
+	})
+
+	local overlay = New("TextButton", {
+		Name = "Overlay",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		ZIndex = 5,
+	})
+
+	local hitArea = New("Frame", {
+		Name = "HitArea",
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(TRACK_WIDTH, CONTROL_HEIGHT),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+	}, {
+		track,
+		knob,
+		overlay,
+	})
+
+	local label = New("TextLabel", {
+		Name = "Value",
+		Position = UDim2.fromOffset(LABEL_X, 0),
+		Size = UDim2.fromOffset(LABEL_WIDTH, CONTROL_HEIGHT),
+		BackgroundTransparency = 1,
+		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Regular),
+		TextSize = theme.TextSmall,
+		TextColor3 = theme.TextSecondary,
+		TextTransparency = theme.TextSecondaryTransparency,
+		Text = "",
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+
+	New("Frame", {
+		Name = "SliderControl",
+		Size = UDim2.fromOffset(CONTROL_WIDTH, CONTROL_HEIGHT),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Parent = row.Control,
+	}, {
+		hitArea,
+		label,
+	})
+
+	local handle = {
+		Instance = row.Root,
+	}
+
+	local connections = {}
+	local dragConnections = {}
+	local destroyed = false
+	local dragging = false
+	local activeType = nil
+
+	local function currentValue()
+		local value = state:Get()
+		if isFiniteNumber(value) then
+			return value
+		end
+		return snapDefault
+	end
+
+	local function ratioFor(value)
+		if maxValue <= minValue then
+			return 0
+		end
+		local ratio = (value - minValue) / (maxValue - minValue)
+		if ratio ~= ratio then
+			return 0
+		end
+		return Util.clamp(ratio, 0, 1)
+	end
+
+	local function apply(value)
+		if destroyed then
+			return
+		end
+		local ratio = ratioFor(value)
+		local width = ratio * TRACK_WIDTH
+		fill.Size = UDim2.fromOffset(width, TRACK_HEIGHT)
+		knob.Position = UDim2.fromOffset(width - KNOB_HALF, KNOB_Y)
+		label.Text = Util.formatNumber(value) .. suffix
+	end
+
+	local function commit(nextValue)
+		if destroyed then
+			return
+		end
+		if state:Set(nextValue) and config.Callback ~= nil then
+			Util.safeCall(config.Callback, state:Get())
+		end
+	end
+
+	local function stopDrag()
+		dragging = false
+		activeType = nil
+		for index = 1, #dragConnections do
+			dragConnections[index]:Disconnect()
+		end
+		table.clear(dragConnections)
+	end
+
+	local function updateFromPosition(positionX)
+		local width = hitArea.AbsoluteSize.X
+		if width <= 0 then
+			return
+		end
+		local ratio = Util.clamp((positionX - hitArea.AbsolutePosition.X) / width, 0, 1)
+		local rawValue = minValue + ratio * (maxValue - minValue)
+		if maxValue <= minValue then
+			rawValue = minValue
+		end
+		commit(Util.snap(rawValue, minValue, maxValue, stepValue))
+	end
+
+	local function startDrag(input)
+		if destroyed then
+			return
+		end
+		local inputType = input.UserInputType
+		if inputType ~= Enum.UserInputType.MouseButton1 and inputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		stopDrag()
+		activeType = inputType
+		dragging = true
+		updateFromPosition(input.Position.X)
+		if destroyed or not dragging then
+			stopDrag()
+			return
+		end
+		local userInputService = game:GetService("UserInputService")
+		table.insert(dragConnections, userInputService.InputChanged:Connect(function(changedInput)
+			if destroyed or not dragging then
+				return
+			end
+			local matches
+			if activeType == Enum.UserInputType.MouseButton1 then
+				matches = changedInput.UserInputType == Enum.UserInputType.MouseMovement
+			else
+				matches = activeType == Enum.UserInputType.Touch and changedInput.UserInputType == Enum.UserInputType.Touch
+			end
+			if matches then
+				updateFromPosition(changedInput.Position.X)
+			end
+		end))
+		table.insert(dragConnections, userInputService.InputEnded:Connect(function(endedInput)
+			if destroyed then
+				return
+			end
+			local matches
+			if activeType == Enum.UserInputType.MouseButton1 then
+				matches = endedInput.UserInputType == Enum.UserInputType.MouseButton1
+			else
+				matches = activeType == Enum.UserInputType.Touch and endedInput.UserInputType == Enum.UserInputType.Touch
+			end
+			if matches then
+				stopDrag()
+			end
+		end))
+	end
+
+	apply(currentValue())
+
+	handle.Get = function()
+		return currentValue()
+	end
+
+	handle.Set = function(self, value)
+		if destroyed then
+			return
+		end
+		if self ~= handle then
+			value = self
+		end
+		if not isFiniteNumber(value) then
+			return
+		end
+		state:Set(Util.snap(value, minValue, maxValue, stepValue))
+	end
+
+	handle.OnChanged = function(self, fn)
+		if self ~= handle then
+			fn = self
+		end
+		if destroyed then
+			return {
+				Connected = false,
+				Disconnect = function() end,
+			}
+		end
+		return state:OnChanged(fn)
+	end
+
+	table.insert(connections, state:OnChanged(function()
+		if destroyed then
+			return
+		end
+		apply(currentValue())
+	end))
+
+	table.insert(connections, overlay.InputBegan:Connect(function(input)
+		if destroyed then
+			return
+		end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			startDrag(input)
+		end
+	end))
+
+	handle.Destroy = function()
+		if destroyed then
+			return
+		end
+		destroyed = true
+		stopDrag()
+		for index = 1, #connections do
+			connections[index]:Disconnect()
+		end
+		table.clear(connections)
+		state:Destroy()
+		row.Destroy()
+	end
+
+	return handle
+end
+
+return Slider
