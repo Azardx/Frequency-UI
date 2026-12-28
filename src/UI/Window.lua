@@ -1,0 +1,936 @@
+-- Window: ScreenGui, panel with corner brackets, titlebar, drag, viewport fit,
+-- open/close lifecycle, flags/config persistence and destroy.
+local Signal = require("Core.Signal")
+local Util = require("Core.Util")
+local Theme = require("Core.Theme")
+local Store = require("Core.Store")
+local Config = require("Core.Config")
+local Motion = require("Core.Motion")
+local New = require("Core.New")
+local Host = require("Core.Host")
+local Icons = require("Core.Icons")
+local Overlay = require("UI.Overlay")
+
+local Window = {}
+Window.__index = Window
+
+local PERSIST_DELAY = 0.4
+local VIEWPORT_MARGIN = 32
+local EDGE_MARGIN = 8
+
+local function getEnvironment()
+	local ok, env = pcall(function()
+		return getfenv()
+	end)
+	if ok and type(env) == "table" then
+		return env
+	end
+	return nil
+end
+
+local function defaultRead(path)
+	local env = getEnvironment()
+	if env == nil then
+		return nil
+	end
+	local isFile = env.isfile
+	if type(isFile) ~= "function" then
+		return nil
+	end
+	local ok, exists = pcall(isFile, path)
+	if not ok or not exists then
+		return nil
+	end
+	local readFile = env.readfile
+	if type(readFile) ~= "function" then
+		return nil
+	end
+	local readOk, data = pcall(readFile, path)
+	if readOk then
+		return data
+	end
+	return nil
+end
+
+local function defaultWrite(path, content)
+	local env = getEnvironment()
+	if env == nil then
+		return false
+	end
+	local writeFile = env.writefile
+	if type(writeFile) ~= "function" then
+		return false
+	end
+	local ok, written = pcall(writeFile, path, content)
+	return ok and written == true
+end
+
+function Window.new(config)
+	if type(config) ~= "table" then
+		config = {}
+	end
+	local title = config.Title
+	if title == nil then
+		title = "Frequency"
+	end
+	local version = config.Version
+	if version == nil then
+		version = "v1.0.0"
+	end
+	local size = config.Size
+	if size == nil then
+		size = UDim2.fromOffset(760, 520)
+	end
+	local toggleKey = config.ToggleKey
+	if toggleKey == nil then
+		toggleKey = Enum.KeyCode.RightShift
+	end
+	local lowPower = config.LowPower == true
+	local themeName = config.Theme
+	if themeName == nil then
+		themeName = "Carbon"
+	end
+	local theme = Theme.new(themeName, config.Accent)
+	local motion = Motion.new(lowPower)
+
+	local store = Store.new()
+	local cfg = nil
+	local folder = config.Folder
+	if type(folder) == "string" and folder ~= "" then
+		cfg = Config.new({
+			folder = folder,
+			read = defaultRead,
+			write = defaultWrite,
+		})
+		store:Load(cfg:GetFlags())
+	end
+
+	local screenGui = New("ScreenGui", {
+		Name = "FrequencyUI",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
+		DisplayOrder = 10,
+	})
+
+	local root = New("Frame", {
+		Name = "Root",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0, 0),
+		Size = size,
+		Visible = false,
+		ZIndex = 1,
+	})
+
+	local scale = New("UIScale", {
+		Name = "Scale",
+		Scale = 1,
+	})
+
+	local titlebarHeight = theme.TitlebarHeight
+
+	-- Titlebar: drag area, logo, title, version, close button.
+	local dragArea = New("Frame", {
+		Name = "DragArea",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Active = true,
+		ZIndex = 1,
+	})
+
+	local iconId = nil
+	if config.Icon ~= nil then
+		iconId = Icons.resolve(config.Icon)
+	end
+	local logo
+	if iconId ~= nil then
+		logo = New("ImageLabel", {
+			Name = "Logo",
+			Size = UDim2.fromOffset(20, 20),
+			Position = UDim2.new(0, 14, 0.5, 0),
+			AnchorPoint = Vector2.new(0, 0.5),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Image = iconId,
+			ImageColor3 = theme.TextPrimary,
+			ImageTransparency = theme.TextPrimaryTransparency,
+			ScaleType = Enum.ScaleType.Fit,
+			ZIndex = 2,
+		})
+	else
+		local barHeights = { 6, 12, 8, 14 }
+		local bars = {}
+		for index = 1, 4 do
+			bars[index] = New("Frame", {
+				Name = "Bar" .. index,
+				Size = UDim2.fromOffset(3, barHeights[index]),
+				Position = UDim2.new(0, 1 + (index - 1) * 5, 1, 0),
+				AnchorPoint = Vector2.new(0, 1),
+				BackgroundColor3 = theme.Accent,
+				BackgroundTransparency = 0,
+				BorderSizePixel = 0,
+			})
+		end
+		logo = New("Frame", {
+			Name = "Logo",
+			Size = UDim2.fromOffset(20, 20),
+			Position = UDim2.new(0, 14, 0.5, 0),
+			AnchorPoint = Vector2.new(0, 0.5),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ZIndex = 2,
+		}, bars)
+	end
+
+	local titleLabel = New("TextLabel", {
+		Name = "Title",
+		Position = UDim2.fromOffset(44, 0),
+		Size = UDim2.new(1, -160, 1, 0),
+		BackgroundTransparency = 1,
+		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Bold),
+		TextSize = theme.TextTitle,
+		TextColor3 = theme.TextPrimary,
+		TextTransparency = theme.TextPrimaryTransparency,
+		Text = tostring(title),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 2,
+	})
+
+	local versionLabel = New("TextLabel", {
+		Name = "Version",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -52, 0.5, 0),
+		Size = UDim2.new(0, 0, 0, 20),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Regular),
+		TextSize = theme.TextSmall,
+		TextColor3 = theme.TextSecondary,
+		TextTransparency = theme.TextSecondaryTransparency,
+		Text = tostring(version),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 2,
+	})
+
+	local closeButton = New("TextButton", {
+		Name = "CloseButton",
+		Size = UDim2.fromOffset(28, 28),
+		Position = UDim2.new(1, -10, 0, 10),
+		AnchorPoint = Vector2.new(1, 0),
+		BackgroundColor3 = theme.ControlColor,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		ZIndex = 3,
+	}, {
+		New("UICorner", {
+			CornerRadius = UDim.new(0, theme.RadiusSmall),
+		}),
+		New("ImageLabel", {
+			Name = "Icon",
+			Size = UDim2.fromOffset(16, 16),
+			Position = UDim2.fromScale(0.5, 0.5),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Image = Icons.resolve("x") or "",
+			ImageColor3 = theme.TextPrimary,
+			ImageTransparency = theme.TextPrimaryTransparency,
+			ZIndex = 4,
+		}),
+	})
+
+	local titlebar = New("Frame", {
+		Name = "Titlebar",
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.new(1, 0, 0, titlebarHeight),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+	}, {
+		dragArea,
+		logo,
+		titleLabel,
+		versionLabel,
+		closeButton,
+	})
+
+	local body = New("Frame", {
+		Name = "Body",
+		Position = UDim2.new(0, 0, 0, titlebarHeight),
+		Size = UDim2.new(1, 0, 1, -titlebarHeight),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+	})
+
+	local overlayFrame = New("Frame", {
+		Name = "OverlayFrame",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 40,
+	})
+
+	-- Corner brackets sit 2 px outside the panel and scale with it.
+	local bracketSpecs = {
+		{
+			Name = "BracketTL",
+			AnchorPoint = Vector2.new(0, 0),
+			Position = UDim2.fromOffset(-2, -2),
+			BarAnchor = Vector2.new(0, 0),
+			BarPosition = UDim2.fromScale(0, 0),
+		},
+		{
+			Name = "BracketTR",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, 2, 0, -2),
+			BarAnchor = Vector2.new(1, 0),
+			BarPosition = UDim2.fromScale(1, 0),
+		},
+		{
+			Name = "BracketBL",
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, -2, 1, 2),
+			BarAnchor = Vector2.new(0, 1),
+			BarPosition = UDim2.fromScale(0, 1),
+		},
+		{
+			Name = "BracketBR",
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, 2, 1, 2),
+			BarAnchor = Vector2.new(1, 1),
+			BarPosition = UDim2.fromScale(1, 1),
+		},
+	}
+	local panelChildren = {
+		New("UICorner", {
+			CornerRadius = UDim.new(0, theme.RadiusWindow),
+		}),
+		New("UIStroke", {
+			Color = theme.StrokeColor,
+			Transparency = theme.StrokeTransparency,
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
+		scale,
+		titlebar,
+		body,
+		overlayFrame,
+	}
+	for index = 1, #bracketSpecs do
+		local spec = bracketSpecs[index]
+		panelChildren[#panelChildren + 1] = New("Frame", {
+			Name = spec.Name,
+			Size = UDim2.fromOffset(14, 14),
+			AnchorPoint = spec.AnchorPoint,
+			Position = spec.Position,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ZIndex = 10,
+		}, {
+			New("Frame", {
+				Name = "Horizontal",
+				Size = UDim2.fromOffset(14, 2),
+				AnchorPoint = spec.BarAnchor,
+				Position = spec.BarPosition,
+				BackgroundColor3 = theme.TextPrimary,
+				BackgroundTransparency = 0.1,
+				BorderSizePixel = 0,
+				ZIndex = 10,
+			}),
+			New("Frame", {
+				Name = "Vertical",
+				Size = UDim2.fromOffset(2, 14),
+				AnchorPoint = spec.BarAnchor,
+				Position = spec.BarPosition,
+				BackgroundColor3 = theme.TextPrimary,
+				BackgroundTransparency = 0.1,
+				BorderSizePixel = 0,
+				ZIndex = 10,
+			}),
+		})
+	end
+
+	local panel = New("Frame", {
+		Name = "Panel",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = theme.WindowColor,
+		BackgroundTransparency = theme.WindowTransparency,
+		BorderSizePixel = 0,
+		ClipsDescendants = false,
+		ZIndex = 1,
+	}, panelChildren)
+	panel.Parent = root
+
+	local window = setmetatable({
+		Instance = screenGui,
+		Root = root,
+		Panel = panel,
+		Scale = scale,
+		Titlebar = titlebar,
+		Body = body,
+		OverlayFrame = overlayFrame,
+		Theme = theme,
+		Store = store,
+		Config = cfg,
+		Motion = motion,
+		LowPower = lowPower,
+		ToggleKey = toggleKey,
+		Tabs = {},
+		SearchEntries = {},
+		SelectedTab = nil,
+		CapturingKey = false,
+		OpenButton = nil,
+
+		_open = false,
+		_destroyed = false,
+		_baseFit = 1,
+		_closeToken = 0,
+		_tween = nil,
+		_tweenConn = nil,
+		_connections = {},
+		_drag = nil,
+		_dragConnections = {},
+		_persistGeneration = 0,
+		_persistDirty = false,
+		_storeConn = nil,
+		_closeButton = closeButton,
+		_uis = nil,
+		_onOpen = Signal.new(),
+		_onClose = Signal.new(),
+		_onDestroy = Signal.new(),
+	}, Window)
+
+	window._Ctx = {
+		Window = window,
+		Theme = theme,
+		Store = store,
+		Motion = motion,
+		LowPower = lowPower,
+	}
+
+	window.Overlay = Overlay.new(window)
+
+	local uis = game:GetService("UserInputService")
+	window._uis = uis
+
+	root.Parent = screenGui
+	screenGui.Parent = Host.get()
+
+	window:_Track(closeButton.MouseEnter:Connect(function()
+		closeButton.BackgroundTransparency = theme.ControlTransparency
+	end))
+	window:_Track(closeButton.MouseLeave:Connect(function()
+		closeButton.BackgroundTransparency = 1
+	end))
+	window:_Track(closeButton.Activated:Connect(function()
+		window:Close()
+	end))
+
+	window:_Track(dragArea.InputBegan:Connect(function(input)
+		window:_BeginDrag(input)
+	end))
+
+	window:_Track(uis.InputBegan:Connect(function(input, gameProcessed)
+		if gameProcessed then
+			return
+		end
+		if window._destroyed or window.CapturingKey then
+			return
+		end
+		local currentKey = window.ToggleKey
+		if currentKey == false or currentKey == nil then
+			return
+		end
+		if input.KeyCode ~= currentKey then
+			return
+		end
+		window:Toggle()
+	end))
+
+	local camera = workspace.CurrentCamera
+	if camera ~= nil then
+		window:_Track(camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			window:_ApplyFit(false)
+		end))
+	end
+
+	if cfg ~= nil then
+		window._storeConn = store:OnChanged(function()
+			if window._destroyed then
+				return
+			end
+			cfg:SetFlags(store:All())
+			window:_SchedulePersist()
+		end)
+	end
+
+	window:_ApplyFit(true)
+	return window
+end
+
+function Window:_Track(connection)
+	if connection ~= nil then
+		self._connections[#self._connections + 1] = connection
+	end
+	return connection
+end
+
+function Window:_ViewportSize()
+	local camera = workspace.CurrentCamera
+	if camera == nil then
+		return nil, nil
+	end
+	local viewport = camera.ViewportSize
+	if viewport == nil then
+		return nil, nil
+	end
+	local vw = viewport.X
+	local vh = viewport.Y
+	if type(vw) ~= "number" or type(vh) ~= "number" or vw <= 0 or vh <= 0 then
+		return nil, nil
+	end
+	return vw, vh
+end
+
+function Window:_BaseSize(vw, vh)
+	local size = self.Root.Size
+	local w = size.X.Scale * vw + size.X.Offset
+	local h = size.Y.Scale * vh + size.Y.Offset
+	if w <= 0 then
+		w = 1
+	end
+	if h <= 0 then
+		h = 1
+	end
+	return w, h
+end
+
+function Window:_ComputeFit()
+	local vw, vh = self:_ViewportSize()
+	if vw == nil then
+		return 1
+	end
+	local w, h = self:_BaseSize(vw, vh)
+	local fit = math.min((vw - VIEWPORT_MARGIN) / w, (vh - VIEWPORT_MARGIN) / h, 1)
+	return Util.clamp(fit, 0.3, 1)
+end
+
+function Window:_Clamp(x, y)
+	local vw, vh = self:_ViewportSize()
+	if vw == nil then
+		return x, y
+	end
+	local w, h = self:_BaseSize(vw, vh)
+	local fit = self._baseFit
+	local panelW = w * fit
+	local panelH = h * fit
+	local maxX = math.max(EDGE_MARGIN, vw - panelW - EDGE_MARGIN)
+	local maxY = math.max(EDGE_MARGIN, vh - panelH - EDGE_MARGIN)
+	return Util.clamp(x, EDGE_MARGIN, maxX), Util.clamp(y, EDGE_MARGIN, maxY)
+end
+
+function Window:_CancelTween()
+	if self._tweenConn ~= nil then
+		self._tweenConn:Disconnect()
+		self._tweenConn = nil
+	end
+	if self._tween ~= nil then
+		local tween = self._tween
+		self._tween = nil
+		pcall(function()
+			tween:Cancel()
+		end)
+	end
+end
+
+function Window:_ApplyFit(center)
+	local fit = self:_ComputeFit()
+	self._baseFit = fit
+	self:_CancelTween()
+	self.Scale.Scale = fit
+	if not self._open then
+		self.Root.Visible = false
+	end
+
+	local vw, vh = self:_ViewportSize()
+	if vw == nil then
+		if center then
+			self.Root.Position = UDim2.fromOffset(0, 0)
+		end
+		return
+	end
+
+	local x, y
+	if center then
+		local w, h = self:_BaseSize(vw, vh)
+		x = (vw - w * fit) / 2
+		y = (vh - h * fit) / 2
+	else
+		local position = self.Root.Position
+		x = position.X.Offset
+		y = position.Y.Offset
+	end
+	x, y = self:_Clamp(x, y)
+	self.Root.Position = UDim2.fromOffset(x, y)
+end
+
+function Window:_EndDrag()
+	self._drag = nil
+	local connections = self._dragConnections
+	for index = #connections, 1, -1 do
+		connections[index]:Disconnect()
+	end
+	table.clear(connections)
+end
+
+function Window:_BeginDrag(input)
+	if self._destroyed then
+		return
+	end
+	local inputType = input.UserInputType
+	if inputType ~= Enum.UserInputType.MouseButton1 and inputType ~= Enum.UserInputType.Touch then
+		return
+	end
+	local position = input.Position
+	local closeButton = self._closeButton
+	local closePos = closeButton.AbsolutePosition
+	local closeSize = closeButton.AbsoluteSize
+	if position.X >= closePos.X and position.X <= closePos.X + closeSize.X
+		and position.Y >= closePos.Y and position.Y <= closePos.Y + closeSize.Y then
+		return
+	end
+
+	self:_EndDrag()
+	local rootPosition = self.Root.Position
+	self._drag = {
+		pointerX = position.X,
+		pointerY = position.Y,
+		startX = rootPosition.X.Offset,
+		startY = rootPosition.Y.Offset,
+	}
+
+	local changed = self._uis.InputChanged:Connect(function(inputObject)
+		local drag = self._drag
+		if drag == nil or self._destroyed then
+			return
+		end
+		local movedType = inputObject.UserInputType
+		if movedType ~= Enum.UserInputType.MouseMovement and movedType ~= Enum.UserInputType.Touch then
+			return
+		end
+		local moved = inputObject.Position
+		local x = drag.startX + (moved.X - drag.pointerX)
+		local y = drag.startY + (moved.Y - drag.pointerY)
+		x, y = self:_Clamp(x, y)
+		self.Root.Position = UDim2.fromOffset(x, y)
+	end)
+	local ended = self._uis.InputEnded:Connect(function(inputObject)
+		local endedType = inputObject.UserInputType
+		if endedType == Enum.UserInputType.MouseButton1 or endedType == Enum.UserInputType.Touch then
+			self:_EndDrag()
+		end
+	end)
+	local connections = self._dragConnections
+	connections[#connections + 1] = changed
+	connections[#connections + 1] = ended
+end
+
+function Window:Open()
+	if self._destroyed or self._open then
+		return
+	end
+	self._open = true
+	self._closeToken = self._closeToken + 1
+	self:_ApplyFit(false)
+
+	local fit = self._baseFit
+	local scale = self.Scale
+	self.Root.Visible = true
+	if self.LowPower then
+		scale.Scale = fit
+	else
+		scale.Scale = fit * 0.96
+		local tween = self.Motion:Tween(scale, self.Theme.MotionNormal, { Scale = fit })
+		if tween ~= nil then
+			self._tween = tween
+			local token = self._closeToken
+			self._tweenConn = tween.Completed:Connect(function()
+				if self._tweenConn ~= nil then
+					self._tweenConn:Disconnect()
+					self._tweenConn = nil
+				end
+				if self._tween ~= tween then
+					return
+				end
+				self._tween = nil
+				if self._destroyed or not self._open or self._closeToken ~= token then
+					return
+				end
+				scale.Scale = self._baseFit
+			end)
+		end
+	end
+
+	local openButton = self.OpenButton
+	if openButton ~= nil then
+		openButton.Visible = false
+	end
+
+	self._onOpen:Fire()
+end
+
+function Window:Close()
+	if self._destroyed or not self._open then
+		return
+	end
+	self._open = false
+	self._closeToken = self._closeToken + 1
+	self.Overlay:Close()
+	if self._destroyed or self._open then
+		return
+	end
+	self._onClose:Fire()
+	if self._destroyed or self._open then
+		return
+	end
+
+	self:_CancelTween()
+	local fit = self._baseFit
+	local scale = self.Scale
+	if self.LowPower then
+		scale.Scale = fit
+		self.Root.Visible = false
+		return
+	end
+
+	local token = self._closeToken
+	local tween = self.Motion:Tween(scale, self.Theme.MotionFast, { Scale = fit * 0.96 })
+	if tween == nil then
+		scale.Scale = fit
+		self.Root.Visible = false
+		return
+	end
+	self._tween = tween
+	self._tweenConn = tween.Completed:Connect(function()
+		if self._tweenConn ~= nil then
+			self._tweenConn:Disconnect()
+			self._tweenConn = nil
+		end
+		if self._tween ~= tween then
+			return
+		end
+		self._tween = nil
+		if self._destroyed or self._open or self._closeToken ~= token then
+			return
+		end
+		self.Root.Visible = false
+		scale.Scale = self._baseFit
+	end)
+end
+
+function Window:Toggle()
+	if self._open then
+		self:Close()
+	else
+		self:Open()
+	end
+end
+
+function Window:IsOpen()
+	return self._open == true
+end
+
+function Window:SetToggleKey(keyCode)
+	self.ToggleKey = keyCode
+end
+
+function Window:GetFlag(name)
+	return self.Store:Get(name)
+end
+
+function Window:SetFlag(name, value)
+	return self.Store:Set(name, value)
+end
+
+function Window:OnFlag(name, fn)
+	return self.Store:OnFlag(name, fn)
+end
+
+function Window:_SchedulePersist()
+	if self.Config == nil or self._destroyed then
+		return
+	end
+	self._persistGeneration = self._persistGeneration + 1
+	local generation = self._persistGeneration
+	self._persistDirty = true
+	task.delay(PERSIST_DELAY, function()
+		if self._destroyed then
+			return
+		end
+		if self._persistGeneration ~= generation then
+			return
+		end
+		self._persistDirty = false
+		self.Config:Persist()
+	end)
+end
+
+function Window:_PersistNow()
+	if self.Config == nil then
+		return false
+	end
+	self._persistGeneration = self._persistGeneration + 1
+	self._persistDirty = false
+	return self.Config:Persist()
+end
+
+function Window:SaveConfig(name)
+	if self.Config == nil then
+		return false
+	end
+	local saved = self.Config:SaveConfig(name, self.Store:All())
+	if saved then
+		self:_PersistNow()
+	end
+	return saved
+end
+
+function Window:LoadConfig(name)
+	if self.Config == nil then
+		return false
+	end
+	local snapshot = self.Config:LoadConfig(name)
+	if snapshot == nil then
+		return false
+	end
+	self.Store:Load(snapshot)
+	return true
+end
+
+function Window:ListConfigs()
+	if self.Config == nil then
+		return {}
+	end
+	return self.Config:ListConfigs()
+end
+
+function Window:DeleteConfig(name)
+	if self.Config == nil then
+		return false
+	end
+	local deleted = self.Config:DeleteConfig(name)
+	if deleted then
+		self:_PersistNow()
+	end
+	return deleted
+end
+
+function Window:OnOpen(fn)
+	return self._onOpen:Connect(fn)
+end
+
+function Window:OnClose(fn)
+	return self._onClose:Connect(fn)
+end
+
+function Window:OnDestroy(fn)
+	return self._onDestroy:Connect(fn)
+end
+
+function Window:_AddSearchEntry(entry)
+	if entry == nil then
+		return
+	end
+	self.SearchEntries[#self.SearchEntries + 1] = entry
+end
+
+function Window:_RemoveSearchEntry(entry)
+	local entries = self.SearchEntries
+	local index = table.find(entries, entry)
+	if index ~= nil then
+		table.remove(entries, index)
+	end
+end
+
+function Window:Destroy()
+	if self._destroyed then
+		return
+	end
+	self._destroyed = true
+	self._open = false
+	self._closeToken = self._closeToken + 1
+	self:_CancelTween()
+	self:_EndDrag()
+
+	if self.Overlay ~= nil then
+		Util.safeCall(self.Overlay.Destroy, self.Overlay)
+	end
+
+	local tabs = {}
+	for index = 1, #self.Tabs do
+		tabs[index] = self.Tabs[index]
+	end
+	for index = 1, #tabs do
+		local tab = tabs[index]
+		if tab ~= nil and type(tab.Destroy) == "function" then
+			Util.safeCall(tab.Destroy, tab)
+		end
+	end
+	self.Tabs = {}
+	self.SearchEntries = {}
+	self.SelectedTab = nil
+
+	local openButton = self.OpenButton
+	self.OpenButton = nil
+	if openButton ~= nil then
+		if type(openButton.Destroy) == "function" then
+			Util.safeCall(openButton.Destroy, openButton)
+		elseif typeof(openButton) == "Instance" then
+			pcall(function()
+				openButton:Destroy()
+			end)
+		end
+	end
+
+	local connections = self._connections
+	for index = #connections, 1, -1 do
+		local connection = connections[index]
+		connections[index] = nil
+		if connection ~= nil then
+			connection:Disconnect()
+		end
+	end
+	table.clear(connections)
+
+	if self._storeConn ~= nil then
+		self._storeConn:Disconnect()
+		self._storeConn = nil
+	end
+	self._onOpen:DisconnectAll()
+	self._onClose:DisconnectAll()
+
+	if self.Config ~= nil then
+		self._persistGeneration = self._persistGeneration + 1
+		if self._persistDirty then
+			self._persistDirty = false
+			self.Config:SetFlags(self.Store:All())
+			self.Config:Persist()
+		end
+	end
+
+	self.Instance:Destroy()
+	self.Store:Destroy()
+
+	self._onDestroy:Fire()
+	self._onDestroy:DisconnectAll()
+end
+
+return Window
