@@ -56,6 +56,116 @@ function Rewrite-Requires([string]$Source) {
 	return $RequirePattern.Replace($Source, '__require("$1")')
 }
 
+$TokenPattern = [regex]::new(
+	'(?<ws>[ \t\r\n]+)' +
+	'|(?<lcomment>--\[(?<leq>=*)\[[\s\S]*?\]\k<leq>\]|--[^\n]*)' +
+	'|(?<longstr>\[(?<seq>=*)\[[\s\S]*?\]\k<seq>\])' +
+	'|(?<str>"(?:\\[\s\S]|[^"\\\n])*"|''(?:\\[\s\S]|[^''\\\n])*'')' +
+	'|(?<bt>`(?:\\[\s\S]|[^`\\])*`)' +
+	'|(?<num>0[xX][0-9a-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.(?!\.)[\d_]*)?(?:[eE][+-]?\d[\d_]*)?|\.\d[\d_]*(?:[eE][+-]?\d[\d_]*)?)' +
+	'|(?<id>[A-Za-z_][A-Za-z0-9_]*)' +
+	'|(?<op>\.\.\.|\.\.=|\.\.|==|~=|<=|>=|::|->|\+=|-=|\*=|/=|//=|%=|\^=|//|<<|>>|[+\-*/%^#=~<>{}\[\]().,:;])',
+	[System.Text.RegularExpressions.RegexOptions]::Compiled
+)
+
+$DangerousPairs = @{}
+foreach ($pair in @("..", "==", "~=", "<=", ">=", "::", "->", "+=", "-=", "*=", "/=", "%=", "^=", ".=", "//", "<<", ">>", "[[", "[=", "--")) {
+	$DangerousPairs[$pair] = $true
+}
+
+function Test-WordCharCode([int]$Code) {
+	return (($Code -ge 97 -and $Code -le 122) -or ($Code -ge 65 -and $Code -le 90) -or ($Code -ge 48 -and $Code -le 57) -or $Code -eq 95)
+}
+
+function Test-NeedsSeparator([string]$Prev, [bool]$PrevIsNumber, [string]$Next) {
+	$p = [int]$Prev[$Prev.Length - 1]
+	$n = [int]$Next[0]
+	if ((Test-WordCharCode $p) -and (Test-WordCharCode $n)) {
+		return $true
+	}
+	if ($PrevIsNumber -and $n -eq 46) {
+		return $true
+	}
+	if ($Prev -eq "." -and ($n -ge 48 -and $n -le 57)) {
+		return $true
+	}
+	if ($p -eq 46 -and $n -eq 46) {
+		return $true
+	}
+	return $DangerousPairs.ContainsKey(([string][char]$p) + [char]$n)
+}
+
+$NonExpressionKeywords = @{}
+foreach ($keyword in @("and", "or", "not", "then", "do", "else", "elseif", "if", "while", "until", "for", "in", "function", "local", "repeat", "end", "break", "continue", "goto")) {
+	$NonExpressionKeywords[$keyword] = $true
+}
+
+function Test-CanEndExpression([string]$Prev, [string]$PrevKind) {
+	if ($PrevKind -eq "num" -or $PrevKind -eq "str" -or $PrevKind -eq "longstr" -or $PrevKind -eq "bt") {
+		return $true
+	}
+	if ($PrevKind -eq "id") {
+		if ($Prev -eq "return") {
+			return $true
+		}
+		return (-not $NonExpressionKeywords.ContainsKey($Prev))
+	}
+	if ($PrevKind -eq "op") {
+		return ($Prev -eq ")" -or $Prev -eq "]" -or $Prev -eq "}" -or $Prev -eq "...")
+	}
+	return $false
+}
+
+function ConvertTo-MinifiedLuau([string]$Source) {
+	$tokens = $TokenPattern.Matches($Source)
+	$sb = New-Object System.Text.StringBuilder($Source.Length)
+	$pos = 0
+	$prev = $null
+	$prevCanEnd = $false
+	$prevIsNumber = $false
+	$pendingNewline = $false
+	foreach ($m in $tokens) {
+		if ($m.Index -ne $pos) {
+			throw "Minifier: unrecognized character at offset $pos"
+		}
+		$pos = $m.Index + $m.Length
+		$tok = $m.Value
+		if ($m.Groups["ws"].Success) {
+			if ($tok.IndexOf("`n") -ge 0) {
+				$pendingNewline = $true
+			}
+			continue
+		}
+		if ($m.Groups["lcomment"].Success) {
+			if ($tok.IndexOf("`n") -ge 0) {
+				$pendingNewline = $true
+			}
+			continue
+		}
+		$isString = $m.Groups["str"].Success -or $m.Groups["longstr"].Success -or $m.Groups["bt"].Success
+		$isNumber = $m.Groups["num"].Success
+		$kind = if ($isString) { "str" } elseif ($isNumber) { "num" } elseif ($m.Groups["id"].Success) { "id" } else { "op" }
+		if ($null -ne $prev) {
+			$first = [int]$tok[0]
+			$startsExpressionCarrier = ($first -eq 40 -or $first -eq 91 -or $first -eq 123 -or $isString)
+			if ($pendingNewline -and $startsExpressionCarrier -and $prevCanEnd) {
+				[void]$sb.Append("`n")
+			} elseif (Test-NeedsSeparator $prev $prevIsNumber $tok) {
+				[void]$sb.Append(" ")
+			}
+		}
+		[void]$sb.Append($tok)
+		$prev = $tok
+		$prevCanEnd = Test-CanEndExpression $tok $kind
+		$prevIsNumber = $isNumber
+		$pendingNewline = $false
+	}
+	if ($pos -ne $Source.Length) {
+		throw "Minifier: unrecognized character at offset $pos"
+	}
+	return $sb.ToString()
+}
+
 $Modules = New-Object System.Collections.Specialized.OrderedDictionary
 
 function Add-Module([string]$Key) {
@@ -113,7 +223,8 @@ function Get-ModuleSources {
 function Get-DistBody {
 	$Modules.Clear()
 	Add-Module "Init"
-	return (Get-Prelude) + (Get-ModuleSources) + "`nreturn __require(`"Init`")`n"
+	$bundle = (Get-Prelude) + (Get-ModuleSources) + "`nreturn __require(`"Init`")`n"
+	return (ConvertTo-MinifiedLuau $bundle)
 }
 
 function Get-TestFiles {
