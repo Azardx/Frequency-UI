@@ -1,6 +1,8 @@
 -- Tab: sidebar tab button, scrolling page content and search-entry cleanup.
 local New = require("Core.New")
 local Icons = require("Core.Icons")
+local Util = require("Core.Util")
+local Section = require("UI.Section")
 
 local Tab = {}
 Tab.__index = Tab
@@ -141,6 +143,8 @@ function Tab.new(window, config)
 		Scroller = scroller,
 		Content = content,
 		Active = false,
+		Sections = {},
+		_nextOrder = 0,
 		_destroyed = false,
 	}
 
@@ -173,6 +177,20 @@ function Tab.new(window, config)
 			return nil
 		end
 		return self.Window:SelectTab(self)
+	end
+
+	function handle:Section(sectionConfig)
+		if destroyed then
+			return nil
+		end
+		local section = Section.new(self.Window._Ctx, self, sectionConfig or {})
+		local order = self._nextOrder
+		self._nextOrder = order + 1
+		section.LayoutOrder = order
+		section.Instance.LayoutOrder = order
+		section.Instance.Parent = self.Content
+		self.Sections[#self.Sections + 1] = section
+		return section
 	end
 
 	function handle:Destroy()
@@ -231,6 +249,17 @@ function Tab.new(window, config)
 					sidebar:SetActive(nil)
 				end
 			end
+		end
+
+		local sections = handle.Sections
+		if sections ~= nil then
+			for sectionIndex = #sections, 1, -1 do
+				local section = sections[sectionIndex]
+				if section ~= nil and type(section.Destroy) == "function" then
+					Util.safeCall(section.Destroy, section)
+				end
+			end
+			table.clear(sections)
 		end
 
 		if handle.Button ~= nil then
