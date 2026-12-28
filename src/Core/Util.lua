@@ -1,0 +1,133 @@
+local Util = {}
+
+function Util.clamp(value, min, max)
+	if value < min then
+		return min
+	elseif value > max then
+		return max
+	end
+	return value
+end
+
+function Util.roundTo(value, decimals)
+	local multiplier = 10 ^ (decimals or 3)
+	return math.floor(value * multiplier + 0.5) / multiplier
+end
+
+function Util.snap(value, min, max, step)
+	if step == nil or step <= 0 then
+		step = 1
+	end
+	local clamped = Util.clamp(value, min, max)
+	local steps = math.floor((clamped - min) / step + 0.5)
+	local snapped = Util.clamp(min + steps * step, min, max)
+	return Util.roundTo(snapped, 6)
+end
+
+local function deepEqual(a, b, seen)
+	if rawequal(a, b) then
+		return true
+	end
+	if type(a) ~= "table" or type(b) ~= "table" then
+		return false
+	end
+	local mapped = seen[a]
+	if mapped then
+		if mapped[b] then
+			return true
+		end
+		mapped[b] = true
+	else
+		seen[a] = { [b] = true }
+	end
+	for key, item in pairs(a) do
+		if not deepEqual(item, b[key], seen) then
+			return false
+		end
+	end
+	for key in pairs(b) do
+		if a[key] == nil then
+			return false
+		end
+	end
+	return true
+end
+
+function Util.deepEqual(a, b)
+	return deepEqual(a, b, {})
+end
+
+function Util.copy(t)
+	if type(t) ~= "table" then
+		return t
+	end
+	local result = {}
+	for key, value in pairs(t) do
+		result[key] = value
+	end
+	return result
+end
+
+function Util.safeCall(fn, ...)
+	local results = table.pack(pcall(fn, ...))
+	if not results[1] then
+		warn("[Frequency] " .. tostring(results[2]))
+		return false
+	end
+	return true, table.unpack(results, 2, results.n)
+end
+
+function Util.formatNumber(value)
+	if type(value) ~= "number" then
+		return tostring(value)
+	end
+	if value ~= value or value == math.huge or value == -math.huge then
+		return tostring(value)
+	end
+	local rounded = Util.roundTo(value, 3)
+	if rounded == 0 then
+		rounded = 0
+	end
+	if rounded == math.floor(rounded) then
+		return string.format("%.0f", rounded)
+	end
+	local text = string.format("%.3f", rounded)
+	text = string.gsub(text, "0+$", "")
+	text = string.gsub(text, "%.$", "")
+	return text
+end
+
+function Util.keyName(value)
+	if value == nil then
+		return nil
+	end
+	if type(value) == "string" then
+		return value
+	end
+	if type(value) == "table" or type(value) == "userdata" then
+		local ok, name = pcall(function()
+			return value.Name
+		end)
+		if ok and name ~= nil then
+			return tostring(name)
+		end
+	end
+	return nil
+end
+
+function Util.trim(s)
+	if type(s) ~= "string" then
+		return s
+	end
+	return (string.match(s, "^%s*(.-)%s*$"))
+end
+
+function Util.contrastColor(color)
+	local luminance = 0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B
+	if luminance > 0.5 then
+		return Color3.fromRGB(11, 12, 14)
+	end
+	return Color3.new(1, 1, 1)
+end
+
+return Util
