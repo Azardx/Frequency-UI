@@ -9,6 +9,7 @@ local Motion = require("Core.Motion")
 local New = require("Core.New")
 local Host = require("Core.Host")
 local Icons = require("Core.Icons")
+local OpenButton = require("UI.OpenButton")
 local Overlay = require("UI.Overlay")
 local Sidebar = require("UI.Sidebar")
 local Tab = require("UI.Tab")
@@ -94,6 +95,21 @@ function Window.new(config)
 	end
 	local theme = Theme.new(themeName, config.Accent)
 	local motion = Motion.new(lowPower)
+
+	local openButtonConfig = config.OpenButton
+	if openButtonConfig == false then
+		openButtonConfig = nil
+	elseif type(openButtonConfig) == "table" then
+		openButtonConfig = {
+			Title = openButtonConfig.Title or config.Title or "Frequency",
+			OnlyMobile = openButtonConfig.OnlyMobile == true,
+		}
+	else
+		openButtonConfig = {
+			Title = config.Title or "Frequency",
+			OnlyMobile = false,
+		}
+	end
 
 	local store = Store.new()
 	local cfg = nil
@@ -436,6 +452,10 @@ function Window.new(config)
 	root.Parent = screenGui
 	screenGui.Parent = Host.get()
 
+	if openButtonConfig ~= nil then
+		window.OpenButton = OpenButton.new(window, openButtonConfig)
+	end
+
 	window:_Track(closeButton.MouseEnter:Connect(function()
 		closeButton.BackgroundTransparency = theme.ControlTransparency
 	end))
@@ -691,9 +711,8 @@ function Window:Open()
 		end
 	end
 
-	local openButton = self.OpenButton
-	if openButton ~= nil then
-		openButton.Visible = false
+	if self.OpenButton ~= nil then
+		self.OpenButton:SetVisible(false)
 	end
 
 	self._onOpen:Fire()
@@ -712,6 +731,10 @@ function Window:Close()
 	self._onClose:Fire()
 	if self._destroyed or self._open then
 		return
+	end
+
+	if self.OpenButton ~= nil then
+		self.OpenButton:SetVisible(true)
 	end
 
 	self:_CancelTween()
@@ -967,13 +990,7 @@ function Window:Destroy()
 	local openButton = self.OpenButton
 	self.OpenButton = nil
 	if openButton ~= nil then
-		if type(openButton.Destroy) == "function" then
-			Util.safeCall(openButton.Destroy, openButton)
-		elseif typeof(openButton) == "Instance" then
-			pcall(function()
-				openButton:Destroy()
-			end)
-		end
+		Util.safeCall(openButton.Destroy, openButton)
 	end
 
 	local connections = self._connections
