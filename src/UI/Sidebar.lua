@@ -1,6 +1,7 @@
 -- Sidebar: search field, tab list and search results container.
 local New = require("Core.New")
 local Icons = require("Core.Icons")
+local Search = require("UI.Search")
 
 local Sidebar = {}
 Sidebar.__index = Sidebar
@@ -104,8 +105,9 @@ function Sidebar.new(window)
 		results,
 	})
 
-	return setmetatable({
+	local sidebar = setmetatable({
 		Instance = instance,
+		Window = window,
 		SearchContainer = searchContainer,
 		SearchBox = searchBox,
 		SearchIcon = searchIcon,
@@ -116,6 +118,8 @@ function Sidebar.new(window)
 		_theme = theme,
 		_destroyed = false,
 	}, Sidebar)
+	sidebar._search = Search.attach(sidebar)
+	return sidebar
 end
 
 function Sidebar:AddTab(tab)
@@ -180,6 +184,10 @@ function Sidebar:Destroy()
 		return
 	end
 	self._destroyed = true
+	if self._search ~= nil then
+		self._search:Destroy()
+		self._search = nil
+	end
 	table.clear(self.Tabs)
 	if self.Instance ~= nil then
 		self.Instance:Destroy()
