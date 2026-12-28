@@ -61,8 +61,8 @@ local function defaultWrite(path, content)
 	if type(writeFile) ~= "function" then
 		return false
 	end
-	local ok, written = pcall(writeFile, path, content)
-	return ok and written == true
+	local ok = pcall(writeFile, path, content)
+	return ok
 end
 
 function Window.new(config)
