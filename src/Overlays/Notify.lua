@@ -332,6 +332,7 @@ function Notify.show(config, theme, lowPower)
 		BackgroundColor3 = theme.PopoverColor,
 		BackgroundTransparency = theme.PopoverTransparency,
 		BorderSizePixel = 0,
+		Active = true,
 		LayoutOrder = orderCounter,
 		Parent = parent,
 	}, children)

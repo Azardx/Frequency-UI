@@ -1,7 +1,6 @@
 -- Search: sidebar search index scan, result rows, scroll-to and flash.
 local New = require("Core.New")
 local Util = require("Core.Util")
-local Icons = require("Core.Icons")
 
 local Search = {}
 
@@ -33,7 +32,7 @@ end
 
 function Controller:_CreateRow(index)
 	local sidebar = self._sidebar
-	local window = sidebar.Window or sidebar._window
+	local window = sidebar.Window
 	local theme = window.Theme
 	local lowPower = window.LowPower == true
 
@@ -151,7 +150,7 @@ function Controller:_EnsureNoResults()
 	if sidebar == nil or sidebar.Results == nil or sidebar.Results.Parent == nil then
 		return nil
 	end
-	local window = sidebar.Window or sidebar._window
+	local window = sidebar.Window
 	local theme = window.Theme
 	local label = New("TextLabel", {
 		Name = "NoResults",
@@ -192,7 +191,7 @@ function Controller:Refresh()
 	if sidebar == nil then
 		return
 	end
-	local window = sidebar.Window or sidebar._window
+	local window = sidebar.Window
 	local searchBox = sidebar.SearchBox
 	local tabList = sidebar.TabList
 	local results = sidebar.Results
@@ -212,6 +211,8 @@ function Controller:Refresh()
 	if query == "" then
 		tabList.Visible = true
 		results.Visible = false
+		results.CanvasSize = UDim2.fromOffset(0, 0)
+		results.CanvasPosition = Vector2.new(0, 0)
 		self:_ClearRows()
 		if self._noResults ~= nil then
 			self._noResults.Visible = false
@@ -279,7 +280,9 @@ function Controller:Refresh()
 		end
 	end
 
+	results.CanvasSize = UDim2.fromOffset(0, count * ROW_HEIGHT)
 	if count == 0 then
+		results.CanvasPosition = Vector2.new(0, 0)
 		local label = self:_EnsureNoResults()
 		if label ~= nil then
 			label.Visible = true
@@ -354,7 +357,6 @@ function Controller:_Flash(target, theme)
 	end
 
 	local record = {
-		Flash = flash,
 		Tween = tween,
 		Connection = nil,
 	}
@@ -384,7 +386,7 @@ function Controller:_Reveal(entry)
 	if sidebar == nil then
 		return
 	end
-	local window = sidebar.Window or sidebar._window
+	local window = sidebar.Window
 	if window == nil or window._destroyed then
 		return
 	end

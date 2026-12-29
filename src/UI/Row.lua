@@ -134,30 +134,6 @@ function Row.new(ctx, config)
 		Control = control,
 	}
 
-	row.SetTitle = function(text)
-		title.Text = tostring(text or "")
-	end
-
-	row.SetDesc = function(text)
-		if desc == nil then
-			return
-		end
-		if text == nil then
-			desc.Text = ""
-			desc.Visible = false
-		else
-			desc.Text = tostring(text)
-			desc.Visible = true
-		end
-		if config.Height == nil then
-			local target = text ~= nil and theme.RowHeight or theme.RowCompactHeight
-			root.Size = UDim2.new(1, 0, 0, target)
-		end
-	end
-
-	row.Destroy = function()
-		root:Destroy()
-	end
 
 	return row
 end

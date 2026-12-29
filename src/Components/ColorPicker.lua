@@ -481,6 +481,7 @@ local ColorPicker = function(ctx, config)
 			Size = UDim2.fromOffset(PAD_WIDTH, BOTTOM_HEIGHT),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
+			Active = true,
 		}, {
 			preview,
 			hexBox,
@@ -493,6 +494,7 @@ local ColorPicker = function(ctx, config)
 			BackgroundColor3 = theme.PopoverColor,
 			BackgroundTransparency = theme.PopoverTransparency,
 			BorderSizePixel = 0,
+			Active = true,
 		}, {
 			New("UICorner", {
 				CornerRadius = UDim.new(0, theme.RadiusCard),

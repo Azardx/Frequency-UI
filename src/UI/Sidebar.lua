@@ -8,7 +8,6 @@ Sidebar.__index = Sidebar
 
 local MARGIN = 8
 local SEARCH_HEIGHT = 34
-local SEARCH_PADDING = 8
 local SEARCH_ICON_SIZE = 14
 local SEARCH_ICON_X = 10
 local SEARCH_TEXT_X = 30
@@ -82,13 +81,18 @@ function Sidebar.new(window)
 		}),
 	})
 
-	local results = New("Frame", {
+	local results = New("ScrollingFrame", {
 		Name = "Results",
 		Position = listPosition,
 		Size = listSize,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Visible = false,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 4,
+		ScrollBarImageColor3 = theme.TextSecondary,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		Active = true,
 	})
 
 	local instance = New("Frame", {
@@ -114,7 +118,6 @@ function Sidebar.new(window)
 		TabList = tabList,
 		Results = results,
 		Tabs = {},
-		_window = window,
 		_theme = theme,
 		_destroyed = false,
 	}, Sidebar)

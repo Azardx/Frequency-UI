@@ -400,6 +400,7 @@ local Dropdown = function(ctx, config)
 			BackgroundColor3 = theme.PopoverColor,
 			BackgroundTransparency = theme.PopoverTransparency,
 			BorderSizePixel = 0,
+			Active = true,
 		}, {
 			New("UICorner", {
 				CornerRadius = UDim.new(0, theme.RadiusCard),

@@ -185,7 +185,7 @@ O que muda:
 - **Sem efeitos caros:** não usa `CanvasGroup`, `UIBlur`, partículas nem `GuiObject.Draggable`; o arrasto da janela e do OpenButton é manual.
 - **Abas inativas** ficam apenas com `Scroller.Visible = false` (nunca são recriadas); com a janela fechada, o `ScreenGui` permanece, o `Root` fica invisível e o overlay fechado.
 - **Sob demanda:** o popover de Dropdown/ColorPicker só é construído ao abrir; a busca roda apenas no evento de texto e usa um pool de até 40 linhas; menus e listas usam rolagem nativa.
-- **Meta de desempenho:** com o demo completo, de 36 elementos, aberto, manter em média **≥ 95% dos FPS** medidos com a UI fechada, sem erros no console. Ative `LowPower = true` para cortar os tweens restantes.
+- **Meta de desempenho:** com o demo completo (100 elementos, >= 90), aberto, manter em média **≥ 95% dos FPS** medidos com a UI fechada, sem erros no console. Ative `LowPower = true` para cortar os tweens restantes.
 
 ## Como buildar e testar
 

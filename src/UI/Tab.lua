@@ -5,7 +5,6 @@ local Util = require("Core.Util")
 local Section = require("UI.Section")
 
 local Tab = {}
-Tab.__index = Tab
 
 local BUTTON_HEIGHT = 36
 local ICON_SIZE = 16
