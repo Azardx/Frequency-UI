@@ -1,4 +1,4 @@
-local Frequency = loadstring(game:HttpGet("https://raw.githubusercontent.com/<user>/<repo>/main/dist/FrequencyUI.lua"))()
+local Frequency = loadstring(game:HttpGet("https://raw.githubusercontent.com/Azardx/Frequency-UI/main/dist/FrequencyUI.lua"))()
 -- DemoHub: showcase hub for Frequency UI. Every control is wired to a demo
 -- callback that only logs, so nothing here errors or touches game state.
 

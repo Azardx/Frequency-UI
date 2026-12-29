@@ -50,7 +50,7 @@ O tema padrão, **Carbon**, é um vidro escuro translúcido (`#0B0C0E` com trans
 O entregável é o arquivo único [`dist/FrequencyUI.lua`](dist/FrequencyUI.lua). Em um executor com `loadstring` e `game:HttpGet`:
 
 ```lua
-local DIST_URL = "https://raw.githubusercontent.com/SEU_USUARIO/Frequency-UI/main/dist/FrequencyUI.lua"
+local DIST_URL = "https://raw.githubusercontent.com/Azardx/Frequency-UI/main/dist/FrequencyUI.lua"
 local Frequency = loadstring(game:HttpGet(DIST_URL))()
 ```
 
@@ -61,7 +61,7 @@ A biblioteca escolhe o destino do `ScreenGui` nesta ordem: `gethui()` (se existi
 ## Exemplo mínimo
 
 ```lua
-local DIST_URL = "https://raw.githubusercontent.com/SEU_USUARIO/Frequency-UI/main/dist/FrequencyUI.lua"
+local DIST_URL = "https://raw.githubusercontent.com/Azardx/Frequency-UI/main/dist/FrequencyUI.lua"
 local Frequency = loadstring(game:HttpGet(DIST_URL))()
 
 local window = Frequency:CreateWindow({ Title = "Meu Hub", Theme = "Carbon" })
