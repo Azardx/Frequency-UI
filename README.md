@@ -1,272 +1,272 @@
 # Frequency UI
 
-Biblioteca de interface em Luau para scripts e hubs de Roblox: **um único arquivo** (`dist/FrequencyUI.lua`), sem dependências, com API imperativa, temas `Carbon` e `Snow` e foco em custo baixo de FPS.
+Luau interface library for Roblox scripts and hubs: **a single file** (`dist/FrequencyUI.lua`), no dependencies, an imperative API, `Carbon` and `Snow` themes, and a focus on low FPS overhead.
 
-## O que é
+## What it is
 
-Frequency UI é uma biblioteca de UI para Roblox com API imperativa no estilo WindUI (janela → abas → seções → componentes) e visual "vidro escuro" inspirado no S7x. Tudo é criado por código, sem plugins de Studio, Rojo ou bibliotecas externas:
+Frequency UI is a Roblox UI library with a WindUI-style imperative API (window → tabs → sections → components) and a "dark glass" look inspired by S7x. Everything is built in code, with no Studio plugins, Rojo, or external libraries:
 
-- **Janela** arrastável pela titlebar (mouse e toque), com auto-fit à viewport, animação de abrir/fechar, botão flutuante opcional e tecla de toggle (`RightShift` por padrão).
-- **Sidebar** com busca embutida (filtra elementos por título, descrição, aba e seção; clicar no resultado troca de aba, abre a seção, rola até o elemento e dá um destaque).
-- **Seções** colapsáveis em card, com uma ou duas colunas.
-- **Componentes:** Toggle, Slider, Dropdown (único e múltiplo), Input, Keybind, ColorPicker, Button, ProgressBar, Paragraph, Divider e Space.
-- **Overlays globais:** notificações (toasts), diálogos modais com pilha e suporte a `Esc`, e popovers ancorados (Dropdown/ColorPicker).
-- **Flags reativas e persistência opcional:** `GetFlag`/`SetFlag`/`OnFlag`, snapshots nomeados (`SaveConfig`/`LoadConfig`) e arquivo JSON por janela (`Folder`).
-- **Robustez:** callbacks protegidos com `pcall` + `warn`, tolerância a JSON corrompido, `Destroy()` idempotente que desconecta tudo.
+- **Window** draggable by its titlebar (mouse and touch), with viewport auto-fit, open/close animation, an optional floating button, and a toggle key (`RightShift` by default).
+- **Sidebar** with built-in search (filters elements by title, description, tab, and section; clicking a result switches tabs, opens the section, scrolls to the element, and highlights it).
+- **Sections** as collapsible cards with one or two columns.
+- **Components:** Toggle, Slider, Dropdown (single and multi), Input, Keybind, ColorPicker, Button, ProgressBar, Paragraph, Divider, and Space.
+- **Global overlays:** notifications (toasts), stacked modal dialogs with `Esc` support, and anchored popovers (Dropdown/ColorPicker).
+- **Reactive flags and optional persistence:** `GetFlag`/`SetFlag`/`OnFlag`, named snapshots (`SaveConfig`/`LoadConfig`), and a per-window JSON file (`Folder`).
+- **Robustness:** callbacks protected with `pcall` + `warn`, tolerance to corrupted JSON, and an idempotent `Destroy()` that disconnects everything.
 
-A referência completa da API está em [`docs/API.md`](docs/API.md).
+The complete API reference is in [`docs/API.md`](docs/API.md) (in Portuguese).
 
 ## Visual
 
-O tema padrão, **Carbon**, é um vidro escuro translúcido (`#0B0C0E` com transparência 0.12) e cantos arredondados (raio 20), com quatro **brackets brancos em L** colados nos cantos por fora do painel — a assinatura visual das referências do S7x. A titlebar de 48 px traz o logo "equalizador" (4 barras verticais na cor de acento), título em destaque, selo de versão e botão fechar.
+The default theme, **Carbon**, is translucent dark glass (`#0B0C0E` with 0.12 transparency) with rounded corners (radius 20) and four **white L-shaped brackets** attached outside the panel corners — the visual signature of the S7x references. The 48 px titlebar carries the "equalizer" logo (4 vertical bars in the accent color), a highlighted title, a version badge, and a close button.
 
 ```text
- ┌ sobreposições (toasts no topo à direita) ───────────────┐
+ ┌ overlays (toasts at the top right) ───────────────────────┐
  │                                              [ toast ]  │
  │                                                          │
- │   ┌── painel de vidro escuro, raio 20 ─────────────────┐ │  ← brackets brancos
- │   │ ▮▮▮  Título                          v1.0.0    ×  │ │    em L nos 4 cantos
+ │   ┌── dark glass panel, radius 20 ──────────────────────┐ │  ← white L brackets
+ │   │ ▮▮▮  Title                           v1.0.0    ×  │ │    at all 4 corners
  │   ├────────────────┬──────────────────────────────────┤ │
  │   │ ⌕ Search…      │  ┌────────────────────────────┐  │ │
- │   │ ┌────────────┐ │  │ ⌄ Seção (card translúcido) │  │ │
- │   │ │ Início   ▮ │ │  │  ▎ Título     [ controle ] │  │ │  ← barra de acento
- │   │ └────────────┘ │  │  ▎ Título     [ controle ] │  │ │    vertical à esquerda
- │   │   Aba 2        │  │    Descrição               │  │ │    da linha (56 px)
- │   │   Aba 3        │  └────────────────────────────┘  │ │
+ │   │ ┌────────────┐ │  │ ⌄ Section (translucent card)│  │ │
+ │   │ │ Home     ▮ │ │  │  ▎ Title      [ control ]  │  │ │  ← vertical accent bar
+ │   │ └────────────┘ │  │  ▎ Title      [ control ]  │  │ │    on the left of the
+ │   │   Tab 2        │  │    Description             │  │ │    row (56 px)
+ │   │   Tab 3        │  └────────────────────────────┘  │ │
  │   └────────────────┴──────────────────────────────────┘ │
  └──────────────────────────────────────────────────────────┘
 ```
 
-- **Sidebar (208 px):** campo de busca (`Search…`, 34 px) e lista de abas em linhas de 36 px. A aba ativa é um **botão sólido com cantos arredondados** (raio 10) na cor de acento com texto e ícone em `OnAccent` (no Carbon: fundo branco, texto escuro).
-- **Área de conteúdo:** fundo transparente, rolagem própria por aba, padding de 16 px. Cada seção é um card com raio 14, header com chevron e título, e corpo com espaçamento de 6 px (ou grade de 2 colunas).
-- **Linhas de controle:** superfície clara translúcida com raio 12, barra de acento vertical 3×16 px à esquerda, título e descrição à esquerda e controle à direita. Altura de 56 px com descrição, 44 px sem.
-- **Controles:** Toggle em trilho pill com knob animado; Slider com trilho fino, preenchimento e knob na cor de acento e valor numérico ao lado; Dropdown em botão de 28 px com cantos arredondados (raio 8); Input e Keybind em campos de 28 px; ColorPicker em amostra quadrada que abre o popover; Button em três variantes (`Default`, `Accent`, `Danger`); ProgressBar em trilho pill.
-- **Popovers:** flutuam em `OverlayFrame`, acima do body e dentro do painel (acompanham a escala do auto-fit), com scrim transparente que fecha ao clicar fora. Dropdown e ColorPicker se reposicionam ao rolar a página ou arrastar a janela.
-- **Snow (tema claro):** vidro claro `#F2F3F5` (transparência 0.04), texto e strokes escuros `#0B0C0E`, superfícies e controles em preto translúcido e acento `#0B0C0E` (a aba ativa fica escura com texto branco). Cores de status são iguais nos dois temas: `Success` `#30D158`, `Warning` `#FFD60A`, `Error` `#FF453A`, `Info` `#0A84FF`.
-- **Acento:** qualquer `Color3` em `Accent` recolore barras do logo, aba ativa, barras laterais das linhas, toggles, sliders, progresso, checks e botões de acento; o texto sobre o acento (`OnAccent`) é escolhido automaticamente por contraste.
+- **Sidebar (208 px):** search field (`Search…`, 34 px) and tab list in 36 px rows. The active tab is a **solid rounded button** (radius 10) in the accent color with `OnAccent` text and icon (on Carbon: white background, dark text).
+- **Content area:** transparent background, per-tab scrolling, 16 px padding. Each section is a card with radius 14, a header with a chevron and title, and a body with 6 px spacing (or a two-column grid).
+- **Control rows:** translucent light surface with radius 12, a 3×16 px vertical accent bar on the left, title and description on the left, and the control on the right. Height is 56 px with a description and 44 px without one.
+- **Controls:** Toggle on a pill track with an animated knob; Slider with a thin track, accent fill and knob, and a numeric value beside it; Dropdown in a 28 px rounded button (radius 8); Input and Keybind in 28 px fields; ColorPicker in a square swatch that opens the popover; Button in three variants (`Default`, `Accent`, `Danger`); ProgressBar on a pill track.
+- **Popovers:** float in `OverlayFrame`, above the body and inside the panel (following auto-fit scale), with a transparent scrim that closes on an outside click. Dropdown and ColorPicker reposition when scrolling the page or dragging the window.
+- **Snow (light theme):** light glass `#F2F3F5` (0.04 transparency), dark text and strokes `#0B0C0E`, black translucent surfaces and controls, and `#0B0C0E` accent (the active tab is dark with white text). Status colors are the same in both themes: `Success` `#30D158`, `Warning` `#FFD60A`, `Error` `#FF453A`, `Info` `#0A84FF`.
+- **Accent:** any `Color3` in `Accent` recolors the logo bars, active tab, row side bars, toggles, sliders, progress, checks, and accent buttons; text over the accent (`OnAccent`) is chosen automatically by contrast.
 
-## Instalação
+## Installation
 
-O entregável é o arquivo único [`dist/FrequencyUI.lua`](dist/FrequencyUI.lua). Em um executor com `loadstring` e `game:HttpGet`:
+The deliverable is the single file [`dist/FrequencyUI.lua`](dist/FrequencyUI.lua). In an executor with `loadstring` and `game:HttpGet`:
 
 ```lua
 local DIST_URL = "https://raw.githubusercontent.com/Azardx/Frequency-UI/main/dist/FrequencyUI.lua"
 local Frequency = loadstring(game:HttpGet(DIST_URL))()
 ```
 
-> Troque a URL acima pelo endereço raw do seu repositório depois de publicá-lo (o caminho aponta para `dist/FrequencyUI.lua` na branch principal).
+> The URL above is the published raw path for `dist/FrequencyUI.lua` on the `main` branch of the [Azardx/Frequency-UI](https://github.com/Azardx/Frequency-UI) repository; replace it if you host your own fork.
 
-A biblioteca escolhe o destino do `ScreenGui` nesta ordem: `gethui()` (se existir) → `CoreGui` → `PlayerGui` (fallback para ambientes sem executor). Não há dependências nem arquivos extras.
+The library picks the `ScreenGui` host in this order: `gethui()` (if available) → `CoreGui` → `PlayerGui` (fallback for environments without an executor). There are no dependencies or extra files.
 
-## Exemplo mínimo
+## Minimal example
 
 ```lua
 local DIST_URL = "https://raw.githubusercontent.com/Azardx/Frequency-UI/main/dist/FrequencyUI.lua"
 local Frequency = loadstring(game:HttpGet(DIST_URL))()
 
-local window = Frequency:CreateWindow({ Title = "Meu Hub", Theme = "Carbon" })
-local tab = window:Tab({ Title = "Início", Icon = "house" })
+local window = Frequency:CreateWindow({ Title = "My Hub", Theme = "Carbon" })
+local tab = window:Tab({ Title = "Home", Icon = "house" })
 local section = tab:Section({ Title = "Visuals", Opened = true })
 
-section:Toggle({ Title = "ESP", Desc = "Destaca jogadores", Flag = "esp",
+section:Toggle({ Title = "ESP", Desc = "Highlights players", Flag = "esp",
     Callback = function(v) print("ESP:", v) end })
-section:Slider({ Title = "Alcance", Min = 50, Max = 500, Default = 200, Step = 10,
+section:Slider({ Title = "Range", Min = 50, Max = 500, Default = 200, Step = 10,
     Suffix = "m", Flag = "range" })
-section:Button({ Title = "Aplicar", Variant = "Accent",
+section:Button({ Title = "Apply", Variant = "Accent",
     Callback = function()
-        Frequency:Notify({ Title = "Pronto", Content = "Configurações aplicadas", Icon = "check", Type = "Success" })
+        Frequency:Notify({ Title = "Done", Content = "Settings applied", Icon = "check", Type = "Success" })
     end })
 
 window:Open()
 ```
 
-A janela começa **fechada**: sem o `window:Open()` final, abra com `RightShift` ou pelo botão flutuante no canto inferior esquerdo. A primeira aba criada é selecionada automaticamente. `Callback` de componentes só dispara em interação do usuário e quando o valor muda; `Set`, `SetFlag` e `LoadConfig` não chamam `Callback`. `Frequency` aceita ponto ou dois-pontos (`Frequency.CreateWindow(...)` equivale a `Frequency:CreateWindow(...)`).
+The window starts **closed**: without the final `window:Open()`, open it with `RightShift` or the floating button in the bottom-left corner. The first tab created is selected automatically. Component `Callback`s only fire on user interaction and when the value changes; `Set`, `SetFlag`, and `LoadConfig` do not call `Callback`. `Frequency` accepts dot or colon syntax (`Frequency.CreateWindow(...)` is equivalent to `Frequency:CreateWindow(...)`).
 
-Para ver todos os componentes juntos, use o demo: [`examples/DemoHub.luau`](examples/DemoHub.luau) (ou o bundle gerado em `build/DemoHub.luau`). Ele usa `Folder = "FrequencyDemo"`, então os botões *Save Profile* e *Load Profile* funcionam de verdade.
+To see all components together, use the demo: [`examples/DemoHub.luau`](examples/DemoHub.luau) (or the generated bundle in `build/DemoHub.luau`). It uses `Folder = "FrequencyDemo"`, so the *Save Profile* and *Load Profile* buttons actually work.
 
-## Componentes
+## Components
 
-Todos os componentes são criados pelos construtores da seção (`section:Toggle{...}`, `section:Slider{...}`, …) e retornam um handle com `Instance` e `Destroy()`. Os interativos também têm `Get()`, `Set(v)` e `OnChanged(fn)` — aceitam **ponto ou dois-pontos** (`toggle.Set(true)` / `toggle:Set(true)`). Campos como `Title`, `Desc` e `Flag` são opcionais.
+All components are created through the section builders (`section:Toggle{...}`, `section:Slider{...}`, …) and return a handle with `Instance` and `Destroy()`. Interactive components also have `Get()`, `Set(v)`, and `OnChanged(fn)` — they accept **dot or colon** syntax (`toggle.Set(true)` / `toggle:Set(true)`). Fields such as `Title`, `Desc`, and `Flag` are optional.
 
-| Componente | O que faz | Config principal | Handle |
+| Component | What it does | Main config | Handle |
 | --- | --- | --- | --- |
-| `Button` | Linha clicável; variantes `Default`, `Accent` (preenchido) e `Danger` | `Title`, `Desc?`, `Variant`, `Callback()` | `Instance`, `Destroy()` |
-| `Toggle` | Interruptor booleano (linha inteira clicável) | `Title`, `Desc?`, `Default=false`, `Flag?`, `Callback(v)` | `Get()`, `Set(v)`, `OnChanged(fn)`, `Destroy()` |
-| `Slider` | Valor numérico arrastável com passo e sufixo | `Title`, `Desc?`, `Min=0`, `Max=100`, `Default=Min`, `Step=1`, `Suffix=""`, `Flag?`, `Callback(v)` | `Get()`, `Set(v)`, `OnChanged(fn)`, `Destroy()` |
-| `Dropdown` | Seleção única ou múltipla em popover; itens string ou `{Title, Desc?, Icon?, Value?}` | `Title`, `Desc?`, `Values`, `Default?`, `Multi=false`, `Flag?`, `Callback(v)` | `Get()`, `Set(v)`/`Select(v)`, `Refresh(values)`, `OnChanged(fn)`, `Destroy()` |
-| `Input` | Campo de texto de uma linha; confirma ao perder o foco (`FocusLost`) | `Title`, `Desc?`, `Default=""`, `Placeholder=""`, `Flag?`, `Callback(text)` | `Get()`, `Set(v)`, `OnChanged(fn)`, `Destroy()` |
-| `Keybind` | Captura a próxima tecla (`Esc` cancela sem fechar diálogos abertos, `Backspace`/`Delete` limpa e o valor limpo persiste) | `Title`, `Desc?`, `Default?`, `Flag?`, `Callback(name)` | `Get()`, `Set(v)`, `OnChanged(fn)`, `Destroy()` |
-| `ColorPicker` | Amostra que abre popover com quadrado SV, faixa de matiz e hex | `Title`, `Desc?`, `Default=Color3`, `Flag?`, `Callback(color)` | `Get()`, `Set(color)`, `OnChanged(fn)`, `Destroy()` |
-| `ProgressBar` | Barra de progresso com rótulo opcional | `Title?`, `Value=0`, `Max=100` | `Get()`, `Set(v)`, `SetMax(max)`, `Destroy()` |
-| `Paragraph` | Texto com quebra de linha automática | `Title?`, `Desc?` | `Instance`, `Destroy()` |
-| `Divider` | Linha horizontal de 1 px | — | `Instance`, `Destroy()` |
-| `Space` | Espaçador vertical | `Size=4` (px) | `Instance`, `Destroy()` |
+| `Button` | Clickable row; `Default`, `Accent` (filled), and `Danger` variants | `Title`, `Desc?`, `Variant`, `Callback()` | `Instance`, `Destroy()` |
+| `Toggle` | Boolean switch (the entire row is clickable) | `Title`, `Desc?`, `Default=false`, `Flag?`, `Callback(v)` | `Get()`, `Set(v)`, `OnChanged(fn)`, `Destroy()` |
+| `Slider` | Draggable numeric value with step and suffix | `Title`, `Desc?`, `Min=0`, `Max=100`, `Default=Min`, `Step=1`, `Suffix=""`, `Flag?`, `Callback(v)` | `Get()`, `Set(v)`, `OnChanged(fn)`, `Destroy()` |
+| `Dropdown` | Single or multi-selection in a popover; items are strings or `{Title, Desc?, Icon?, Value?}` | `Title`, `Desc?`, `Values`, `Default?`, `Multi=false`, `Flag?`, `Callback(v)` | `Get()`, `Set(v)`/`Select(v)`, `Refresh(values)`, `OnChanged(fn)`, `Destroy()` |
+| `Input` | Single-line text field; confirms on focus loss (`FocusLost`) | `Title`, `Desc?`, `Default=""`, `Placeholder=""`, `Flag?`, `Callback(text)` | `Get()`, `Set(v)`, `OnChanged(fn)`, `Destroy()` |
+| `Keybind` | Captures the next key (`Esc` cancels without closing open dialogs, `Backspace`/`Delete` clears it, and the cleared value persists) | `Title`, `Desc?`, `Default?`, `Flag?`, `Callback(name)` | `Get()`, `Set(v)`, `OnChanged(fn)`, `Destroy()` |
+| `ColorPicker` | Swatch that opens a popover with an SV square, hue strip, and hex | `Title`, `Desc?`, `Default=Color3`, `Flag?`, `Callback(color)` | `Get()`, `Set(color)`, `OnChanged(fn)`, `Destroy()` |
+| `ProgressBar` | Progress bar with an optional label | `Title?`, `Value=0`, `Max=100` | `Get()`, `Set(v)`, `SetMax(max)`, `Destroy()` |
+| `Paragraph` | Auto-wrapping text | `Title?`, `Desc?` | `Instance`, `Destroy()` |
+| `Divider` | 1 px horizontal line | — | `Instance`, `Destroy()` |
+| `Space` | Vertical spacer | `Size=4` (px) | `Instance`, `Destroy()` |
 
-Além dos componentes, a biblioteca oferece `Frequency:Notify{...}` (toasts no canto superior direito, até 4 simultâneos, `Dismiss()`) e `Frequency:Dialog{...}` (modal com scrim, botões e fechamento por `Esc`). Detalhes de cada campo e método em [`docs/API.md`](docs/API.md).
+Beyond the components, the library offers `Frequency:Notify{...}` (top-right toasts, up to 4 simultaneous, `Dismiss()`) and `Frequency:Dialog{...}` (modal with scrim, buttons, and `Esc` to close). Details for every field and method are in [`docs/API.md`](docs/API.md).
 
-## Temas e acento
+## Themes and accent
 
 ```lua
 local window = Frequency:CreateWindow({
-    Theme = "Snow",                              -- "Carbon" (padrão) ou "Snow"
-    Accent = Color3.fromRGB(10, 132, 255),       -- opcional; OnAccent é calculado por contraste
+    Theme = "Snow",                              -- "Carbon" (default) or "Snow"
+    Accent = Color3.fromRGB(10, 132, 255),       -- optional; OnAccent is computed by contrast
 })
 ```
 
-- **`Carbon`** (padrão): vidro escuro `#0B0C0E`, superfícies e controles brancos translúcidos, acento branco.
-- **`Snow`**: vidro claro `#F2F3F5`, superfícies e controles pretos translúcidos, acento `#0B0C0E`.
-- Tema e acento são **fixados na criação da janela** (não há troca em runtime no v1). Nome de tema desconhecido emite `warn` e usa `Carbon`; `Accent` que não seja `Color3` é ignorado.
-- `Frequency:Notify` e `Frequency:Dialog` usam o tema e o modo `LowPower` da última janela criada (ou `Carbon` se nenhuma janela existir).
-- Os tokens completos (cores, transparências, raios, tipografia, tempos de animação) estão em [`docs/API.md#temas-e-tokens`](docs/API.md#temas-e-tokens).
+- **`Carbon`** (default): `#0B0C0E` dark glass, translucent white surfaces and controls, white accent.
+- **`Snow`**: `#F2F3F5` light glass, translucent black surfaces and controls, `#0B0C0E` accent.
+- Theme and accent are **fixed at window creation** (there is no runtime switching in v1). An unknown theme name emits `warn` and uses `Carbon`; an `Accent` that is not a `Color3` is ignored.
+- `Frequency:Notify` and `Frequency:Dialog` use the theme and `LowPower` mode of the most recently created window (or `Carbon` if no window exists).
+- Full tokens (colors, transparencies, radii, typography, animation timings) are in [`docs/API.md#temas-e-tokens`](docs/API.md#temas-e-tokens).
 
-## Persistência: `Folder` e `SaveConfig`
+## Persistence: `Folder` and `SaveConfig`
 
-Por padrão (`Folder = nil`) a janela **não** persiste nada: `SaveConfig`/`LoadConfig`/`DeleteConfig` retornam `false`, `ListConfigs()` retorna `{}` e nenhum arquivo é escrito. Para ativar, passe um nome de pasta:
+By default (`Folder = nil`) the window **does not** persist anything: `SaveConfig`/`LoadConfig`/`DeleteConfig` return `false`, `ListConfigs()` returns `{}`, and no file is written. To enable it, pass a folder name:
 
 ```lua
--- continuação do exemplo de instalação (Frequency já está definido)
-local window = Frequency:CreateWindow({ Title = "Meu Hub", Folder = "MeuHub" })
-local tab = window:Tab({ Title = "Início", Icon = "house" })
+-- continuation of the installation example (Frequency is already defined)
+local window = Frequency:CreateWindow({ Title = "My Hub", Folder = "MeuHub" })
+local tab = window:Tab({ Title = "Home", Icon = "house" })
 local section = tab:Section({ Title = "Visuals" })
 
 local toggle = section:Toggle({ Title = "ESP", Flag = "esp", Default = false })
-local slider = section:Slider({ Title = "Alcance", Min = 50, Max = 500, Flag = "range", Default = 200 })
+local slider = section:Slider({ Title = "Range", Min = 50, Max = 500, Flag = "range", Default = 200 })
 
-window:SetFlag("esp", true)         -- atualiza o Toggle, sem chamar Callback
-print(window:GetFlag("range"))      -- 200 (ou valor carregado do arquivo)
+window:SetFlag("esp", true)         -- updates the Toggle without calling Callback
+print(window:GetFlag("range"))      -- 200 (or value loaded from the file)
 window:OnFlag("esp", function(v) print("esp =", v) end)
 
-window:SaveConfig("pvp")            -- snapshot de todas as flags atuais
+window:SaveConfig("pvp")            -- snapshot of all current flags
 window:ListConfigs()                -- { "pvp" }
-window:LoadConfig("pvp")            -- faz merge no store; não chama Callback
+window:LoadConfig("pvp")            -- merges into the store; does not call Callback
 window:DeleteConfig("pvp")
 ```
 
-- **Arquivo:** `Frequency/<Folder>.json`, com `{"version": 1, "flags": {...}, "configs": {...}}`. `Color3` é gravado como `{"__type": "Color3", "r": ..., "g": ..., "b": ...}`; uma flag limpa (`nil`, ex.: Keybind apagado) é gravada como `{"__type": "Nil"}` e volta como `nil` ao carregar (não reverte para o `Default`). Snapshots e `GetFlags`/`SetFlags` copiam tabelas aninhadas em profundidade.
-- **Flags carregadas** valem como valor inicial dos elementos com `Flag` (têm prioridade sobre `Default`). Elementos sem `Flag` guardam estado local.
-- **Gravação:** mudanças de flag são gravadas com debounce de 0,4 s; `SaveConfig`/`DeleteConfig` gravam imediatamente; `window:Destroy()` grava pendências. A leitura/escrita usa `isfile`/`readfile`/`writefile` do executor dentro de `pcall`; sem essas funções, os snapshots funcionam só em memória.
-- **Tolerância:** entradas com tipo ou estrutura errada e `Color3` fora de `0..1` são ignoradas individualmente (o elemento usa o `Default`). Já um JSON malformado, incluindo um número fora do intervalo representável como `1e999`, invalida o **arquivo inteiro**: todas as flags e configs voltam aos padrões e nada do arquivo é aproveitado.
-- **Serialização:** use apenas `boolean`, `number` finito, `string`, `Color3` e tabelas desses valores em flags; funções e Instances fazem a gravação falhar silenciosamente.
-- `LoadConfig` nunca chama `Callback`, mas atualiza os visuais e dispara `OnChanged`/`OnFlag` das flags que mudaram.
+- **File:** `Frequency/<Folder>.json`, with `{"version": 1, "flags": {...}, "configs": {...}}`. `Color3` is stored as `{"__type": "Color3", "r": ..., "g": ..., "b": ...}`; a cleared flag (`nil`, e.g. a cleared Keybind) is stored as `{"__type": "Nil"}` and comes back as `nil` on load (it does not revert to `Default`). Snapshots and `GetFlags`/`SetFlags` deep-copy nested tables.
+- **Loaded flags** act as the initial value for elements with a `Flag` (they take priority over `Default`). Elements without a `Flag` keep local state.
+- **Writing:** flag changes are written with a 0.4 s debounce; `SaveConfig`/`DeleteConfig` write immediately; `window:Destroy()` flushes pending writes. Reading/writing uses the executor's `isfile`/`readfile`/`writefile` inside `pcall`; without those functions, snapshots work in memory only.
+- **Tolerance:** entries with the wrong type or structure and `Color3` values outside `0..1` are ignored individually (the element uses `Default`). A malformed JSON file, including a number outside the representable range such as `1e999`, invalidates the **entire file**: all flags and configs revert to defaults and nothing from the file is used.
+- **Serialization:** use only `boolean`, finite `number`, `string`, `Color3`, and tables of those values in flags; functions and Instances make writing fail silently.
+- `LoadConfig` never calls `Callback`, but it updates visuals and fires `OnChanged`/`OnFlag` for flags that changed.
 
-Formato completo e regras de retorno em [`docs/API.md#persistência-e-formato-do-arquivo`](docs/API.md#persistência-e-formato-do-arquivo).
+Full format and return rules are in [`docs/API.md#persistência-e-formato-do-arquivo`](docs/API.md#persistência-e-formato-do-arquivo).
 
 ## OpenButton
 
-O botão flutuante (pill na parte inferior esquerda, com logo + título) vem **ligado por padrão**. Ele é arrastável pela tela (com clamp nas bordas), alterna a janela quando clicado sem arrastar e fica visível apenas enquanto a janela está fechada.
+The floating button (a pill in the bottom-left corner with logo + title) is **enabled by default**. It is draggable across the screen (clamped to the edges), toggles the window when clicked without dragging, and is visible only while the window is closed.
 
 ```lua
-Frequency:CreateWindow({ Title = "Meu Hub", OpenButton = true })                 -- padrão
-Frequency:CreateWindow({ Title = "Meu Hub", OpenButton = false })                -- sem botão flutuante
-Frequency:CreateWindow({ Title = "Meu Hub", OpenButton = { Title = "Menu", OnlyMobile = true } }) -- só em telas de toque
+Frequency:CreateWindow({ Title = "My Hub", OpenButton = true })                 -- default
+Frequency:CreateWindow({ Title = "My Hub", OpenButton = false })                -- no floating button
+Frequency:CreateWindow({ Title = "My Hub", OpenButton = { Title = "Menu", OnlyMobile = true } }) -- touch screens only
 ```
 
-O handle fica em `window.OpenButton` (`Instance`, `SetVisible(visible)`, `Destroy()` — métodos de dois-pontos); a janela o cria, mostra/oculta e destrói sozinha. Também é possível abrir/fechar pela tecla de toggle — padrão `RightShift`, configurável com `ToggleKey = Enum.KeyCode.X`, com o nome da tecla (`ToggleKey = "X"`) ou `false` para desligar, e ajustável depois com `window:SetToggleKey(...)`. Um nome desconhecido emite `warn` e desliga a tecla.
+The handle is at `window.OpenButton` (`Instance`, `SetVisible(visible)`, `Destroy()` — colon-syntax methods); the window creates, shows/hides, and destroys it automatically. It is also possible to open/close with the toggle key — `RightShift` by default, configurable with `ToggleKey = Enum.KeyCode.X`, by key name (`ToggleKey = "X"`), or `false` to disable it, and adjustable later with `window:SetToggleKey(...)`. An unknown name emits `warn` and disables the key.
 
 ## LowPower
 
-`LowPower = true` é um modo de economia para dispositivos fracos. Ele **não** remove recursos nem muda o layout: apenas troca animações por atribuições diretas de propriedade.
+`LowPower = true` is a power-saving mode for weak devices. It **does not** remove features or change the layout: it only replaces animations with direct property assignments.
 
 ```lua
 local window = Frequency:CreateWindow({ LowPower = true })
 ```
 
-O que muda:
+What changes:
 
-- abrir/fechar a janela sem tween de escala (mostra/oculta na hora);
-- knob do Toggle e hover do Button sem tween;
-- hovers animados removidos nas abas, nos itens do Dropdown e nos resultados da busca;
-- `Notify` e `Dialog` aparecem sem animação de entrada;
-- busca rola até o elemento sem o flash de destaque.
+- opening/closing the window without a scale tween (immediate show/hide);
+- Toggle knob and Button hover without a tween;
+- animated hovers removed from tabs, Dropdown items, and search results;
+- `Notify` and `Dialog` appear without an entrance animation;
+- search scrolls to the element without the highlight flash.
 
 ## Performance
 
-- **Zero loops por frame:** o código não usa `RenderStepped`, `Heartbeat` ou `Stepped`. Toda reatividade é por eventos (`Activated`, `InputBegan`, `FocusLost`, `GetPropertyChangedSignal`) e os tweens são pontuais: abertura/fechamento da janela e de toasts/diálogos (0,12 s e 0,18 s), knob do Toggle (0,12 s), hover do Button (0,12 s) e flash de busca (0,45 s).
-- **Sem efeitos caros:** não usa `CanvasGroup`, `UIBlur`, partículas nem `GuiObject.Draggable`; o arrasto da janela e do OpenButton é manual.
-- **Abas inativas** ficam apenas com `Scroller.Visible = false` (nunca são recriadas); com a janela fechada, o `ScreenGui` permanece, o `Root` fica invisível e o overlay fechado.
-- **Sob demanda:** o popover de Dropdown/ColorPicker só é construído ao abrir; a busca roda apenas no evento de texto e usa um pool de até 40 linhas; menus e listas usam rolagem nativa.
-- **Meta de desempenho:** com o demo completo (100 elementos, >= 90), aberto, manter em média **≥ 95% dos FPS** medidos com a UI fechada, sem erros no console. Ative `LowPower = true` para cortar os tweens restantes.
+- **Zero per-frame loops:** the code does not use `RenderStepped`, `Heartbeat`, or `Stepped`. All reactivity is event-driven (`Activated`, `InputBegan`, `FocusLost`, `GetPropertyChangedSignal`), and tweens are one-off: window and toast/dialog open/close (0.12 s and 0.18 s), Toggle knob (0.12 s), Button hover (0.12 s), and search flash (0.45 s).
+- **No expensive effects:** it does not use `CanvasGroup`, `UIBlur`, particles, or `GuiObject.Draggable`; window and OpenButton dragging is manual.
+- **Inactive tabs** only keep `Scroller.Visible = false` (they are never recreated); with the window closed, the `ScreenGui` remains, `Root` is invisible, and the overlay is closed.
+- **On demand:** the Dropdown/ColorPicker popover is only built when opened; search runs only on the text event and uses a pool of up to 40 rows; menus and lists use native scrolling.
+- **Performance target:** with the full demo (100 elements, >= 90), open, maintain on average **≥ 95% of the FPS** measured with the UI closed, with no console errors. Enable `LowPower = true` to cut the remaining tweens.
 
-## Como buildar e testar
+## Building and testing
 
-Pré-requisitos: **PowerShell 5+** e as ferramentas Luau em `%LOCALAPPDATA%\Temp\opencode\luau-tools\` (`luau.exe` e `luau-compile.exe`). O bundler só resolve `require("...")` estático (literal).
+Prerequisites: **PowerShell 5+** and the Luau tools in `%LOCALAPPDATA%\Temp\opencode\luau-tools\` (`luau.exe` and `luau-compile.exe`). The bundler only resolves static (literal) `require("...")`.
 
 ```powershell
-# Testes unitários do núcleo puro (Signal, Util, JSON, Store, State, Config, Theme, Icons)
+# Unit tests for the pure core (Signal, Util, JSON, Store, State, Config, Theme, Icons)
 powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Mode test
 & "$env:LOCALAPPDATA\Temp\opencode\luau-tools\luau.exe" build\tests.luau
 
-# Bundle final: gera dist\FrequencyUI.lua a partir de src\Init.lua
+# Final bundle: generates dist\FrequencyUI.lua from src\Init.lua
 powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Mode dist
 
-# Demo: embute o dist em examples\DemoHub.luau e gera build\DemoHub.luau
+# Demo: embeds the dist into examples\DemoHub.luau and generates build\DemoHub.luau
 powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Mode demo
 
-# Smoke live: embute o dist em tests\live\Smoke.luau e gera build\Smoke.luau
+# Live smoke: embeds the dist into tests\live\Smoke.luau and generates build\Smoke.luau
 powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Mode smoke
 
-# Checagem de sintaxe (Luau)
+# Syntax check (Luau)
 & "$env:LOCALAPPDATA\Temp\opencode\luau-tools\luau-compile.exe" --binary build\DemoHub.luau
 ```
 
-| Modo | Entrada | Saída |
+| Mode | Input | Output |
 | --- | --- | --- |
-| `test` | `tests/lib/{Shim,Test}.luau` + `tests/*.test.luau` | `build/tests.luau` (rode com `luau.exe`; imprime `N passed, 0 failed`) |
-| `dist` | `src/Init.lua` e dependências | `dist/FrequencyUI.lua` (commitado) |
-| `demo` | `examples/DemoHub.luau` + dist embutido | `build/DemoHub.luau` |
-| `smoke` | `tests/live/Smoke.luau` + dist embutido | `build/Smoke.luau` |
+| `test` | `tests/lib/{Shim,Test}.luau` + `tests/*.test.luau` | `build/tests.luau` (run with `luau.exe`; prints `N passed, 0 failed`) |
+| `dist` | `src/Init.lua` and dependencies | `dist/FrequencyUI.lua` (committed) |
+| `demo` | `examples/DemoHub.luau` + embedded dist | `build/DemoHub.luau` |
+| `smoke` | `tests/live/Smoke.luau` + embedded dist | `build/Smoke.luau` |
 
-`build/` é ignorado pelo git; `dist/` é versionado. Os módulos de núcleo puro (`Signal`, `Util`, `JSON`, `Store`, `State`, `Config`, `Theme`, `Icons`) não tocam globais do Roblox no carregamento, por isso os testes unitários rodam em Luau puro com o shim de `Color3`/`typeof`/`warn`. Os bundles gerados por `-Mode demo` e `-Mode smoke` são executados no cliente Roblox (executor).
+`build/` is git-ignored; `dist/` is versioned. The pure core modules (`Signal`, `Util`, `JSON`, `Store`, `State`, `Config`, `Theme`, `Icons`) do not touch Roblox globals on load, so the unit tests run in plain Luau with the `Color3`/`typeof`/`warn` shim. Bundles generated by `-Mode demo` and `-Mode smoke` run in the Roblox client (executor).
 
-O build aplica um gate de tamanho em toda geração do bundle `FrequencyUI` (usado em `dist`, `demo` e `smoke`): se o resultado ultrapassar **156.000 bytes**, o script falha com exit code diferente de zero e informa o tamanho gerado, o limite de 156.000 bytes, o excesso e a margem em bytes. O limite é fixo e não possui bypass.
+The build applies a size gate to every generation of the `FrequencyUI` bundle (used in `dist`, `demo`, and `smoke`): if the result exceeds **156,000 bytes**, the script fails with a non-zero exit code and reports the generated size, the 156,000-byte limit, the excess, and the margin in bytes. The limit is fixed and has no bypass.
 
-## Estrutura de pastas
+## Project structure
 
 ```text
 tools/build.ps1                  bundler: -Mode dist|test|demo|smoke
-src/Init.lua                     entrada pública: Frequency, CreateWindow, Notify, Dialog, RegisterIcons, Destroy
+src/Init.lua                     public entry point: Frequency, CreateWindow, Notify, Dialog, RegisterIcons, Destroy
 src/Core/Signal.lua              pub/sub + Connection
-src/Core/Util.lua                clamp, snap, deepEqual, copy, safeCall, formatNumber, keyName, contraste
-src/Core/JSON.lua                encode/decode JSON em Luau puro
-src/Core/Store.lua               store reativo de flags
-src/Core/State.lua               estado de um elemento (ligado a flag ou local)
-src/Core/Config.lua              snapshots + persistência JSON com fs injetado
-src/Core/Theme.lua               tokens Carbon/Snow + acento
-src/Core/Icons.lua               mapa curado de ícones Lucide + register/resolve
-src/Core/New.lua                 construtor de instâncias
-src/Core/Motion.lua              wrapper de TweenService (respeita LowPower)
-src/Core/Host.lua                destino do ScreenGui: gethui -> CoreGui -> PlayerGui
-src/UI/Overlay.lua               popovers da janela (scrim, posicionamento, fechamento)
-src/UI/Row.lua                   linha base (barra de acento, título, descrição, controle)
-src/UI/Window.lua                ScreenGui, painel, brackets, titlebar, drag, fit, flags/config, ciclo de vida
-src/UI/Sidebar.lua               busca, lista de abas e resultados
-src/UI/Tab.lua                   página da aba, botão, Select, Section
-src/UI/Section.lua               card colapsável, 1/2 colunas, construtores de elementos, busca
-src/UI/Search.lua                índice de busca, resultados, scroll e destaque
-src/UI/OpenButton.lua            pill flutuante arrastável que alterna a janela
-src/Components/Init.lua          mapa nome -> fábrica de componente
+src/Core/Util.lua                clamp, snap, deepEqual, copy, safeCall, formatNumber, keyName, contrast
+src/Core/JSON.lua                JSON encode/decode in pure Luau
+src/Core/Store.lua               reactive flag store
+src/Core/State.lua               element state (bound to a flag or local)
+src/Core/Config.lua              snapshots + JSON persistence with injected fs
+src/Core/Theme.lua               Carbon/Snow tokens + accent
+src/Core/Icons.lua               curated Lucide icon map + register/resolve
+src/Core/New.lua                 instance builder
+src/Core/Motion.lua              TweenService wrapper (respects LowPower)
+src/Core/Host.lua                ScreenGui host: gethui -> CoreGui -> PlayerGui
+src/UI/Overlay.lua               window popovers (scrim, positioning, closing)
+src/UI/Row.lua                   base row (accent bar, title, description, control)
+src/UI/Window.lua                ScreenGui, panel, brackets, titlebar, drag, fit, flags/config, lifecycle
+src/UI/Sidebar.lua               search, tab list, and results
+src/UI/Tab.lua                   tab page, button, Select, Section
+src/UI/Section.lua               collapsible card, 1/2 columns, element builders, search
+src/UI/Search.lua                search index, results, scroll, highlight
+src/UI/OpenButton.lua            draggable floating pill that toggles the window
+src/Components/Init.lua          name -> component factory map
 src/Components/*.lua             Button, Toggle, Slider, Dropdown, Input, Keybind, ColorPicker, ProgressBar, Paragraph, Divider, Space
-src/Overlays/Layer.lua           ScreenGui global (toasts + diálogos) e pilha do Esc
-src/Overlays/Notify.lua          pilha de toasts
-src/Overlays/Dialog.lua          card modal
-tests/lib/Shim.luau              shim de CLI: Color3, typeof, warn
-tests/lib/Test.luau              micro framework de testes
-tests/*.test.luau                testes unitários do núcleo
-tests/live/Smoke.luau            smoke de integração live
-examples/DemoHub.luau            hub de demonstração com todos os componentes
-docs/API.md                      referência completa da API (português)
-docs/superpowers/                spec e plano de implementação
-dist/FrequencyUI.lua             bundle único gerado (commitado)
+src/Overlays/Layer.lua           global ScreenGui (toasts + dialogs) and Esc stack
+src/Overlays/Notify.lua          toast stack
+src/Overlays/Dialog.lua          modal card
+tests/lib/Shim.luau              CLI shim: Color3, typeof, warn
+tests/lib/Test.luau              micro test framework
+tests/*.test.luau                core unit tests
+tests/live/Smoke.luau            live integration smoke test
+examples/DemoHub.luau            demo hub with every component
+docs/API.md                      complete API reference (Portuguese)
+docs/superpowers/                specification and implementation plan
+dist/FrequencyUI.lua             generated single-file bundle (committed)
 ```
 
-## Créditos
+## Credits
 
-- **Inspiração:** [WindUI](https://github.com/Footagesus/WindUI) pela API imperativa, sidebar com busca e seções em card; visual das referências do **S7x** (vidro escuro translúcido, brackets nos cantos, pills de acento e barras verticais).
-- **Ícones:** [Lucide](https://lucide.dev) (licença ISC); os asset IDs embutidos vêm do pacote [Footagesus/Icons](https://github.com/Footagesus/Icons) (licença MIT).
-- **Fonte:** Gotham SSm via `rbxasset://fonts/families/GothamSSm.json` (fonte padrão do Roblox).
+- **Inspiration:** [WindUI](https://github.com/Footagesus/WindUI) for the imperative API, sidebar with search, and card sections; visual from the **S7x** references (translucent dark glass, corner brackets, accent pills, and vertical bars).
+- **Icons:** [Lucide](https://lucide.dev) (ISC license); the embedded asset IDs come from the [Footagesus/Icons](https://github.com/Footagesus/Icons) package (MIT license).
+- **Font:** Gotham SSm via `rbxasset://fonts/families/GothamSSm.json` (Roblox default font).
 
-## Licença
+## License
 
-MIT © 2026 Frequency UI contributors. Veja [`LICENSE`](LICENSE).
+MIT © 2026 Frequency UI contributors. See [`LICENSE`](LICENSE).
 
-Avisos completos de licenças de terceiros: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Full third-party license notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
