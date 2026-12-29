@@ -15,11 +15,15 @@ function Keybind(ctx, config, section)
 	config = config or {}
 	local theme = ctx.Theme
 	local window = ctx.Window
+	local disabled = config.Disabled == true
 	local row = Row.new(ctx, {
 		Title = config.Title,
 		Desc = config.Desc,
 		ReserveWidth = CONTROL_WIDTH,
 	})
+	if disabled then
+		row.SetDisabled(true)
+	end
 
 	local stroke = New("UIStroke", {
 		Color = theme.Accent,
@@ -31,12 +35,13 @@ function Keybind(ctx, config, section)
 		Name = "Keybind",
 		Size = UDim2.fromOffset(CONTROL_WIDTH, 28),
 		BackgroundColor3 = theme.ControlColor,
-		BackgroundTransparency = theme.ControlTransparency,
+		BackgroundTransparency = disabled and theme.DisabledControlTransparency or theme.ControlTransparency,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
+		Active = not disabled,
 		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Medium),
 		TextSize = theme.TextSmall,
-		TextColor3 = theme.TextPrimary,
+		TextColor3 = disabled and theme.DisabledText or theme.TextPrimary,
 		Text = "None",
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = row.Control,
@@ -55,10 +60,20 @@ function Keybind(ctx, config, section)
 	local captureRecord = nil
 	local captureConnection = nil
 	local connections = {}
+	local focusItem = nil
 
 	local function refresh()
 		if destroyed then
 			return
+		end
+		if disabled then
+			button.BackgroundTransparency = theme.DisabledControlTransparency
+			button.TextColor3 = theme.DisabledText
+			button.TextTransparency = theme.DisabledTextTransparency
+		else
+			button.BackgroundTransparency = theme.ControlTransparency
+			button.TextColor3 = theme.TextPrimary
+			button.TextTransparency = 0
 		end
 		if capturing then
 			button.Text = "Press a key…"
@@ -99,7 +114,7 @@ function Keybind(ctx, config, section)
 	end
 
 	local function startCapture()
-		if destroyed or capturing then
+		if destroyed or disabled or capturing then
 			return
 		end
 		capturing = true
@@ -138,11 +153,16 @@ function Keybind(ctx, config, section)
 	end))
 
 	table.insert(connections, button.Activated:Connect(function()
-		if destroyed then
+		if destroyed or disabled then
 			return
 		end
 		startCapture()
 	end))
+
+	focusItem = window:_AddFocus(row.Root, startCapture)
+	if disabled then
+		window:_DisableFocus(focusItem, true)
+	end
 
 	local handle = {
 		Instance = row.Root,
@@ -169,6 +189,27 @@ function Keybind(ctx, config, section)
 		return state:OnChanged(fn)
 	end
 
+	handle.GetDisabled = function()
+		if destroyed then
+			return false
+		end
+		return disabled
+	end
+
+	handle.SetDisabled = function(value)
+		if destroyed then
+			return
+		end
+		disabled = value == true
+		row.SetDisabled(disabled)
+		button.Active = not disabled
+		if disabled then
+			stopCapture()
+		end
+		window:_DisableFocus(focusItem, disabled)
+		refresh()
+	end
+
 	handle.Destroy = function()
 		if destroyed then
 			return
@@ -179,6 +220,7 @@ function Keybind(ctx, config, section)
 			connections[index]:Disconnect()
 		end
 		table.clear(connections)
+		window:_RemoveFocus(focusItem)
 		state:Destroy()
 		button:Destroy()
 		row.Destroy()

@@ -302,3 +302,22 @@ Test.case("unknown theme warns and list is fresh", function()
 	Test.deepEqual(list, { "Carbon", "Snow" })
 	Test.truthy(list ~= Theme.list())
 end)
+
+Test.case("disabled tokens derive from muted and control tokens in both themes", function()
+	local expected = {
+		Carbon = { textTransparency = 0.65, controlTransparency = 1, iconTransparency = 0.62 },
+		Snow = { textTransparency = 0.61, controlTransparency = 1, iconTransparency = 0.58 },
+	}
+	for _, name in ipairs(Theme.list()) do
+		local theme = Theme.new(name)
+		local values = expected[name]
+		Test.equal(theme.DisabledText, theme.TextMuted)
+		Test.truthy(math.abs(theme.DisabledTextTransparency - values.textTransparency) < 1e-9, name .. " DisabledTextTransparency")
+		Test.truthy(math.abs(theme.DisabledControlTransparency - values.controlTransparency) < 1e-9, name .. " DisabledControlTransparency")
+		Test.truthy(math.abs(theme.DisabledIconTransparency - values.iconTransparency) < 1e-9, name .. " DisabledIconTransparency")
+		Test.truthy(math.abs(theme.DisabledTextTransparency - math.min(1, theme.TextMutedTransparency + 0.25)) < 1e-9)
+		Test.truthy(math.abs(theme.DisabledControlTransparency - math.min(1, theme.ControlTransparency + 0.30)) < 1e-9)
+		Test.truthy(math.abs(theme.DisabledIconTransparency - math.min(1, theme.TextSecondaryTransparency + 0.30)) < 1e-9)
+		Test.truthy(theme.DisabledTextTransparency > theme.TextMutedTransparency, name .. " disabled text must be more muted")
+	end
+end)

@@ -11,6 +11,7 @@ local CONTROL_WIDTH = 170
 function Input(ctx, config)
 	config = config or {}
 	local theme = ctx.Theme
+	local disabled = config.Disabled == true
 	local row = Row.new(ctx, {
 		Title = config.Title,
 		Desc = config.Desc,
@@ -21,16 +22,19 @@ function Input(ctx, config)
 		Name = "Input",
 		Size = UDim2.fromOffset(CONTROL_WIDTH, 28),
 		BackgroundColor3 = theme.ControlColor,
-		BackgroundTransparency = theme.ControlTransparency,
+		BackgroundTransparency = disabled and theme.DisabledControlTransparency or theme.ControlTransparency,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		ClearTextOnFocus = false,
+		Active = not disabled,
+		TextEditable = not disabled,
 		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Regular),
 		TextSize = theme.TextBody,
-		TextColor3 = theme.TextPrimary,
+		TextColor3 = disabled and theme.DisabledText or theme.TextPrimary,
+		TextTransparency = disabled and theme.DisabledTextTransparency or 0,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		PlaceholderText = tostring(config.Placeholder or ""),
-		PlaceholderColor3 = theme.TextPlaceholder,
+		PlaceholderColor3 = disabled and theme.DisabledText or theme.TextPlaceholder,
 		Text = "",
 		Parent = row.Control,
 	}, {
@@ -44,12 +48,27 @@ function Input(ctx, config)
 
 	local destroyed = false
 	local connections = {}
+	local focusItem = nil
+	local uis = game:GetService("UserInputService")
 
 	local function applyValue(value)
 		box.Text = tostring(value or "")
 	end
 
+	local function applyDisabledVisuals()
+		row.SetDisabled(disabled)
+		box.Active = not disabled
+		box.TextEditable = not disabled
+		box.BackgroundTransparency = disabled and theme.DisabledControlTransparency or theme.ControlTransparency
+		box.TextColor3 = disabled and theme.DisabledText or theme.TextPrimary
+		box.TextTransparency = disabled and theme.DisabledTextTransparency or 0
+		box.PlaceholderColor3 = disabled and theme.DisabledText or theme.TextPlaceholder
+	end
+
 	applyValue(state:Get())
+	if disabled then
+		applyDisabledVisuals()
+	end
 
 	table.insert(connections, state:OnChanged(function(value)
 		if destroyed then
@@ -83,6 +102,30 @@ function Input(ctx, config)
 		state:Set(tostring(value or ""))
 	end
 
+	handle.GetDisabled = function()
+		if destroyed then
+			return false
+		end
+		return disabled
+	end
+
+	handle.SetDisabled = function(value)
+		if destroyed then
+			return
+		end
+		disabled = value == true
+		row.SetDisabled(disabled)
+		applyDisabledVisuals()
+		ctx.Window:_DisableFocus(focusItem, disabled)
+		if disabled then
+			if uis:GetFocusedTextBox() == box then
+				pcall(function()
+					box:ReleaseFocus()
+				end)
+			end
+		end
+	end
+
 	handle.OnChanged = function(fn)
 		if destroyed then
 			return {
@@ -91,6 +134,20 @@ function Input(ctx, config)
 			}
 		end
 		return state:OnChanged(fn)
+	end
+
+	local function focusBox()
+		if destroyed or disabled then
+			return
+		end
+		pcall(function()
+			box:CaptureFocus()
+		end)
+	end
+
+	focusItem = ctx.Window:_AddFocus(row.Root, focusBox)
+	if disabled then
+		ctx.Window:_DisableFocus(focusItem, true)
 	end
 
 	handle.Destroy = function()
@@ -102,6 +159,7 @@ function Input(ctx, config)
 			connections[index]:Disconnect()
 		end
 		table.clear(connections)
+		ctx.Window:_RemoveFocus(focusItem)
 		state:Destroy()
 		box:Destroy()
 		row.Destroy()

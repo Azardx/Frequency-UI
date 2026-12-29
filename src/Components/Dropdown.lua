@@ -88,6 +88,7 @@ local Dropdown = function(ctx, config)
 	local multi = config.Multi == true
 	local callback = config.Callback
 	local lowPower = ctx.LowPower == true or (ctx.Window ~= nil and ctx.Window.LowPower == true)
+	local disabled = config.Disabled == true
 
 	local items = normalizeValues(config.Values)
 
@@ -219,7 +220,7 @@ local Dropdown = function(ctx, config)
 	end
 
 	local function onItemActivated(item, indicator)
-		if destroyed then
+		if destroyed or disabled then
 			return
 		end
 		if multi then
@@ -427,7 +428,7 @@ local Dropdown = function(ctx, config)
 	end
 
 	local function openPopover()
-		if destroyed then
+		if destroyed or disabled then
 			return
 		end
 		if #items == 0 then
@@ -464,7 +465,7 @@ local Dropdown = function(ctx, config)
 	end
 
 	local function onButtonActivated()
-		if destroyed then
+		if destroyed or disabled then
 			return
 		end
 		if popover ~= nil then
@@ -517,6 +518,7 @@ local Dropdown = function(ctx, config)
 		BackgroundTransparency = theme.ControlTransparency,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
+		Active = not disabled,
 		Text = "",
 		Parent = row.Control,
 	}, {
@@ -527,11 +529,40 @@ local Dropdown = function(ctx, config)
 		chevron,
 	})
 
+	local function applyDisabledVisuals()
+		row.SetDisabled(disabled)
+		if disabled then
+			button.BackgroundTransparency = theme.DisabledControlTransparency
+			label.TextColor3 = theme.DisabledText
+			label.TextTransparency = theme.DisabledTextTransparency
+			if chevron ~= nil then
+				chevron.ImageColor3 = theme.DisabledText
+				chevron.ImageTransparency = theme.DisabledIconTransparency
+			end
+		else
+			button.BackgroundTransparency = theme.ControlTransparency
+			label.TextColor3 = theme.TextPrimary
+			label.TextTransparency = theme.TextPrimaryTransparency
+			if chevron ~= nil then
+				chevron.ImageColor3 = theme.TextSecondary
+				chevron.ImageTransparency = theme.TextSecondaryTransparency
+			end
+		end
+	end
+
+	applyDisabledVisuals()
+
 	if not lowPower then
 		button.MouseEnter:Connect(function()
+			if destroyed or disabled then
+				return
+			end
 			button.BackgroundTransparency = theme.ControlHoverTransparency
 		end)
 		button.MouseLeave:Connect(function()
+			if destroyed or disabled then
+				return
+			end
 			button.BackgroundTransparency = theme.ControlTransparency
 		end)
 	end
@@ -587,6 +618,25 @@ local Dropdown = function(ctx, config)
 			end
 		end
 		updateLabel()
+	end
+
+	handle.GetDisabled = function()
+		if destroyed then
+			return false
+		end
+		return disabled
+	end
+
+	handle.SetDisabled = function(value)
+		if destroyed then
+			return
+		end
+		disabled = value == true
+		button.Active = not disabled
+		if disabled then
+			closePopover()
+		end
+		applyDisabledVisuals()
 	end
 
 	handle.OnChanged = function(fn)

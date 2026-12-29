@@ -125,7 +125,7 @@ end
 
 -- Fires a GuiButton's Activated handlers through the executor bridge when one
 -- exists, falling back to a synthesized click at the button center.
-local function invokeSignal(signal)
+local function invokeSignal(signal, ...)
 	if signal == nil then
 		return false
 	end
@@ -152,7 +152,7 @@ local function invokeSignal(signal)
 					end
 				end
 				if type(callback) == "function" then
-					local called, err = pcall(callback)
+					local called, err = pcall(callback, ...)
 					if called then
 						invoked = true
 					else
@@ -1115,6 +1115,7 @@ local ok, result = xpcall(function()
 		local focusButtonItem = focusItemFor(focusButton.Instance)
 		local focusToggleItem = focusItemFor(focusToggle.Instance)
 		local focusSliderItem = focusItemFor(focusSlider.Instance)
+		local focusKeybindItem = focusItemFor(focusKeybind.Instance)
 		local closedHeaderItem = focusItemFor(closedSection.Header)
 		local closedButtonItem = focusItemFor(closedButton.Instance)
 		local tabTwoHeaderItem = focusItemFor(tabTwoSection.Header)
@@ -1153,19 +1154,23 @@ local ok, result = xpcall(function()
 			assertSliderSynced(focusSlider, expected, 0, 100, tostring(expected) .. "%", context)
 		end
 
+		local focusCloseItem = focusItemFor(focusWin._closeButton)
+		assert(focusKeybindItem ~= nil, "keybind should register for focus")
 		assert(focusSliderItem ~= nil, "slider should register for focus")
-		assert(#focusWin._fItems == 10, "focus registry should contain ten visible/hidden registered items")
-		assert(focusWin._fItems[1].v == tabOne.Button, "first focus item should be first tab button")
-		assert(focusWin._fItems[2].v == tabTwo.Button, "second focus item should be second tab button")
-		assert(focusWin._fItems[3] == openHeaderItem, "third focus item should be open section header")
-		assert(focusWin._fItems[4] == focusButtonItem, "fourth focus item should be button")
-		assert(focusWin._fItems[5] == focusToggleItem, "fifth focus item should be toggle")
-		assert(focusWin._fItems[6] == focusSliderItem, "sixth focus item should be slider")
-		assert(focusWin._fItems[7] == closedHeaderItem, "seventh focus item should be closed section header")
-		assert(focusWin._fItems[8] == closedButtonItem, "eighth focus item should be hidden closed button")
-		assert(focusWin._fItems[9] == tabTwoHeaderItem, "ninth focus item should be inactive tab section header")
-		assert(focusWin._fItems[10] == tabTwoButtonItem, "tenth focus item should be inactive tab button")
-
+		assert(focusCloseItem ~= nil and focusCloseItem.t == true, "close button should register as a tail focus item")
+		assert(#focusWin._fItems == 12, "focus registry should contain twelve registered items")
+		assert(focusWin._fItems[1] == focusCloseItem, "first registered item should be the tail close button")
+		assert(focusWin._fItems[2] == tabOneItem, "second focus item should be first tab button")
+		assert(focusWin._fItems[3] == tabTwoItem, "third focus item should be second tab button")
+		assert(focusWin._fItems[4] == openHeaderItem, "fourth focus item should be open section header")
+		assert(focusWin._fItems[5] == focusButtonItem, "fifth focus item should be button")
+		assert(focusWin._fItems[6] == focusToggleItem, "sixth focus item should be toggle")
+		assert(focusWin._fItems[7] == focusSliderItem, "seventh focus item should be slider")
+		assert(focusWin._fItems[8] == focusKeybindItem, "eighth focus item should be keybind")
+		assert(focusWin._fItems[9] == closedHeaderItem, "ninth focus item should be closed section header")
+		assert(focusWin._fItems[10] == closedButtonItem, "tenth focus item should be hidden closed button")
+		assert(focusWin._fItems[11] == tabTwoHeaderItem, "eleventh focus item should be inactive tab section header")
+		assert(focusWin._fItems[12] == tabTwoButtonItem, "twelfth focus item should be inactive tab button")
 		-- Tab order skips hidden items and wraps.
 		focusWin:_BlurFocus()
 		assert(pressKey(Enum.KeyCode.Tab), "could not press Tab for focus order")
@@ -1176,14 +1181,21 @@ local ok, result = xpcall(function()
 		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == focusButtonItem, "Tab should focus button")
 		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == focusToggleItem, "Tab should focus toggle")
 		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == focusSliderItem, "Tab should focus slider")
+		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == focusKeybindItem, "Tab should focus keybind after slider")
 		assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == focusSlider.Instance, "focus ring should attach to slider row")
 		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == closedHeaderItem, "Tab should focus closed section header")
+		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == focusCloseItem, "Tab should focus close button last")
+		assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == focusWin._closeButton, "focus ring should attach to close button")
 		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == tabOneItem, "Tab should wrap to first visible focus item")
 		focusWin:_MoveFocus(-1)
-		assert(focusWin._fCur == closedHeaderItem, "reverse focus should go to last visible item")
+		assert(focusWin._fCur == focusCloseItem, "reverse focus should go to last visible tail item")
 		focusWin:_BlurFocus()
 		focusWin:_MoveFocus(-1)
-		assert(focusWin._fCur == closedHeaderItem, "reverse focus from none should go to last visible item")
+		assert(focusWin._fCur == focusCloseItem, "reverse focus from none should go to last visible tail item")
+		focusWin:_MoveFocus(-1)
+		assert(focusWin._fCur == closedHeaderItem, "reverse focus should move to closed section header before tail")
+		focusWin:_MoveFocus(-1)
+		assert(focusWin._fCur == focusKeybindItem, "reverse focus should move to keybind before closed header")
 		focusWin:_MoveFocus(-1)
 		assert(focusWin._fCur == focusSliderItem, "reverse focus should move to slider before toggle")
 		focusWin:_MoveFocus(-1)
@@ -1365,13 +1377,13 @@ local ok, result = xpcall(function()
 		assert(focusWin._fCur == nil, "destroying focused item should clear focus")
 		assert(focusWin._fStroke.Enabled == false and focusWin._fStroke.Parent == focusWin.Root, "destroying focused item should reset ring to root")
 		assert(focusItemFor(tempButtonVisual) == nil and focusItemFor(tempSliderVisual) == nil, "destroyed temp controls should leave no focus registrations")
-		assert(#focusWin._fItems == 10, "destroying temp controls should restore focus registry count")
+		assert(#focusWin._fItems == 12, "destroying temp controls should restore focus registry count")
 
 		-- Destroying a focused Section header removes its focus registration and clears the ring.
 		local tempSection = tabOne:Section({ Title = "Temp Section", Opened = true, Columns = 1 })
 		local tempHeaderItem = focusItemFor(tempSection.Header)
 		assert(tempHeaderItem ~= nil, "temporary section header should register for focus")
-		assert(#focusWin._fItems == 11, "temporary section header should increase focus registry count")
+		assert(#focusWin._fItems == 13, "temporary section header should increase focus registry count")
 		focusWin:_SetFocus(tempHeaderItem)
 		assert(focusWin._fCur == tempHeaderItem, "temporary section header should accept focus")
 		assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == tempSection.Header, "temporary section header should receive focus ring")
@@ -1382,7 +1394,7 @@ local ok, result = xpcall(function()
 		for _, item in ipairs(focusWin._fItems) do
 			assert(item ~= tempHeaderItem, "destroyed section header item should leave focus registry")
 		end
-		assert(#focusWin._fItems == 10, "destroying temp section should restore focus registry count")
+		assert(#focusWin._fItems == 12, "destroying temp section should restore focus registry count")
 
 		-- Open overlays/popovers blur and suspend keyboard focus.
 		local dropdownButton = findControlButton(focusDropdown, "DropdownButton")
@@ -1410,6 +1422,172 @@ local ok, result = xpcall(function()
 		assert(focusWin.Overlay:IsOpen() == true, "focus color picker popover should be open")
 		assert(focusWin._fCur == nil, "opening color picker should blur focus")
 		focusWin.Overlay:Close()
+
+		-- Overlay focus scope: AddFocus, Tab/Shift+Tab, key handlers, activation and restore.
+		focusWin:_SetFocus(focusButtonItem)
+		local overlayContentA = Instance.new("Frame")
+		overlayContentA.Name = "OverlayFocusContent"
+		 overlayContentA.Size = UDim2.fromOffset(180, 80)
+		overlayContentA.BackgroundTransparency = 1
+		local overlayButtonA = Instance.new("TextButton")
+		overlayButtonA.Name = "OverlayA"
+		overlayButtonA.Size = UDim2.fromOffset(80, 28)
+		overlayButtonA.Text = "A"
+		overlayButtonA.Parent = overlayContentA
+		local overlayButtonB = Instance.new("TextButton")
+		overlayButtonB.Name = "OverlayB"
+		overlayButtonB.Size = UDim2.fromOffset(80, 28)
+		overlayButtonB.Position = UDim2.fromOffset(90, 0)
+		overlayButtonB.Text = "B"
+		overlayButtonB.Parent = overlayContentA
+		local overlayCloseFocus = "unset"
+		local overlayHandle = focusWin.Overlay:Open({
+			Anchor = focusButton.Instance,
+			Width = 180,
+			Content = overlayContentA,
+			OnClose = function()
+				overlayCloseFocus = focusWin._fCur
+				overlayContentA:Destroy()
+			end,
+		})
+		assert(overlayHandle ~= nil and focusWin.Overlay:IsOpen() == true, "overlay scope fixture should open")
+		assert(focusWin._fCur == nil, "opening scoped overlay should blur previous focus")
+		local overlayActivated = 0
+		local overlayKeyHits = 0
+		local overlayItemA = focusWin.Overlay:_AddFocus(overlayButtonA, function()
+			overlayActivated += 1
+		end, function(key)
+			if key == Enum.KeyCode.Right then
+				overlayKeyHits += 1
+				return true
+			end
+			return false
+		end)
+		local overlayItemB = focusWin.Overlay:_AddFocus(overlayButtonB, function()
+			overlayActivated += 10
+		end)
+		assert(overlayItemA ~= nil and overlayItemB ~= nil and #focusWin.Overlay._items == 2, "overlay focus items should register")
+		assert(pressKey(Enum.KeyCode.Tab), "could not Tab into overlay item")
+		assert(focusWin._fCur == overlayItemA, "Tab should focus first overlay item")
+		assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == overlayButtonA, "overlay focus ring should attach to overlay item")
+		assert(pressKey(Enum.KeyCode.Return), "could not activate overlay item with Return")
+		assert(overlayActivated == 1 and focusWin._fCur == overlayItemA, "Return should activate focused overlay item")
+		assert(pressKey(Enum.KeyCode.Right), "could not press Right on overlay item")
+		assert(overlayKeyHits == 1 and overlayActivated == 1, "overlay item key handler should consume key")
+		assert(pressKey(Enum.KeyCode.Tab), "could not Tab to second overlay item")
+		assert(focusWin._fCur == overlayItemB, "Tab should cycle to second overlay item")
+		assert(pressKey(Enum.KeyCode.Space), "could not activate second overlay item with Space")
+		assert(overlayActivated == 11, "Space should activate second overlay item")
+		assert(pressKey(Enum.KeyCode.Escape), "could not close overlay with Escape")
+		assert(focusWin.Overlay:IsOpen() == false, "Escape should close scoped overlay")
+		assert(overlayCloseFocus == nil, "overlay onClose should run after focus clearing")
+		assert(#focusWin.Overlay._items == 0, "overlay close should clear overlay focus items")
+		assert(focusWin._fCur == focusButtonItem, "closing scoped overlay should restore previous window focus")
+		assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == focusButton.Instance, "restored focus ring should return to previous item")
+		assert(overlayContentA.Parent == nil, "overlay onClose fixture content should be cleaned")
+
+		-- Shift+Tab cycles overlay items backwards; Enter activates; Escape closes and restores.
+		local overlayContentB = Instance.new("Frame")
+		overlayContentB.Name = "OverlayReverseContent"
+		overlayContentB.Size = UDim2.fromOffset(180, 80)
+		overlayContentB.BackgroundTransparency = 1
+		local overlayButtonC = Instance.new("TextButton")
+		overlayButtonC.Name = "OverlayC"
+		overlayButtonC.Size = UDim2.fromOffset(80, 28)
+		overlayButtonC.Text = "C"
+		overlayButtonC.Parent = overlayContentB
+		local overlayButtonD = Instance.new("TextButton")
+		overlayButtonD.Name = "OverlayD"
+		overlayButtonD.Size = UDim2.fromOffset(80, 28)
+		overlayButtonD.Position = UDim2.fromOffset(90, 0)
+		overlayButtonD.Text = "D"
+		overlayButtonD.Parent = overlayContentB
+		focusWin:_SetFocus(focusButtonItem)
+		local reverseHandle = focusWin.Overlay:Open({
+			Anchor = focusButton.Instance,
+			Width = 180,
+			Content = overlayContentB,
+			OnClose = function()
+				overlayContentB:Destroy()
+			end,
+		})
+		assert(reverseHandle ~= nil)
+		local reverseActivated = 0
+		local reverseC = focusWin.Overlay:_AddFocus(overlayButtonC, function()
+			reverseActivated += 1
+		end)
+		local reverseD = focusWin.Overlay:_AddFocus(overlayButtonD, function()
+			reverseActivated += 10
+		end)
+		local savedUis = focusWin._uis
+		focusWin._uis = {
+			GetFocusedTextBox = function()
+				return nil
+			end,
+			IsKeyDown = function(_, key)
+				return key == Enum.KeyCode.LeftShift
+			end,
+		}
+		local reverseOk, reverseErr = pcall(function()
+			focusWin:_HandleFocusInput({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = Enum.KeyCode.Tab })
+			assert(focusWin._fCur == reverseD, "Shift+Tab from none should focus last overlay item")
+			focusWin:_HandleFocusInput({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = Enum.KeyCode.Tab })
+			assert(focusWin._fCur == reverseC, "Shift+Tab should cycle backwards in overlay")
+		end)
+		focusWin._uis = savedUis
+		assert(reverseOk, "overlay reverse cycling failed: " .. tostring(reverseErr))
+		assert(pressKey(Enum.KeyCode.KeypadEnter), "could not activate reverse overlay item")
+		assert(reverseActivated == 1 and focusWin._fCur == reverseC, "KeypadEnter should activate focused overlay item")
+		assert(pressKey(Enum.KeyCode.Escape), "could not close reverse overlay")
+		assert(focusWin.Overlay:IsOpen() == false and focusWin._fCur == focusButtonItem, "closing reverse overlay should restore focus")
+		assert(overlayContentB.Parent == nil and #focusWin.Overlay._items == 0, "reverse overlay should clear items and content")
+
+		-- Overlay without focus items keeps the old blur+return behavior.
+		local overlayContentEmpty = Instance.new("Frame")
+		overlayContentEmpty.Name = "OverlayEmptyContent"
+		overlayContentEmpty.Size = UDim2.fromOffset(100, 40)
+		overlayContentEmpty.BackgroundTransparency = 1
+		focusWin:_SetFocus(focusButtonItem)
+		local emptyHandle = focusWin.Overlay:Open({
+			Anchor = focusButton.Instance,
+			Width = 100,
+			Content = overlayContentEmpty,
+			OnClose = function()
+				overlayContentEmpty:Destroy()
+			end,
+		})
+		assert(emptyHandle ~= nil and focusWin._fCur == nil, "empty overlay should open and blur focus")
+		assert(pressKey(Enum.KeyCode.Tab), "could not press Tab on overlay without items")
+		assert(focusWin._fCur == nil and focusWin.Overlay:IsOpen() == true, "overlay without items should keep old blur+return behavior")
+		focusWin.Overlay:Close()
+		assert(focusWin._fCur == focusButtonItem, "closing empty overlay should restore saved window focus")
+
+		-- Disabled prevFocus is not restored when overlay closes.
+		local overlayContentDisabled = Instance.new("Frame")
+		overlayContentDisabled.Name = "OverlayDisabledPrevContent"
+		overlayContentDisabled.Size = UDim2.fromOffset(120, 40)
+		overlayContentDisabled.BackgroundTransparency = 1
+		local overlayButtonE = Instance.new("TextButton")
+		overlayButtonE.Size = UDim2.fromOffset(80, 28)
+		overlayButtonE.Text = "E"
+		overlayButtonE.Parent = overlayContentDisabled
+		focusWin:_SetFocus(focusButtonItem)
+		local disabledPrevHandle = focusWin.Overlay:Open({
+			Anchor = focusButton.Instance,
+			Width = 120,
+			Content = overlayContentDisabled,
+			OnClose = function()
+				overlayContentDisabled:Destroy()
+			end,
+		})
+		assert(disabledPrevHandle ~= nil)
+		assert(focusWin.Overlay:_AddFocus(overlayButtonE, function() end) ~= nil)
+		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur ~= nil, "overlay item should take focus before disable guard")
+		focusWin:_DisableFocus(focusButtonItem, true)
+		assert(pressKey(Enum.KeyCode.Escape), "could not close overlay with disabled prevFocus")
+		assert(focusWin.Overlay:IsOpen() == false and focusWin._fCur == nil, "disabled prevFocus must not be restored")
+		focusWin:_DisableFocus(focusButtonItem, false)
+		assert(overlayContentDisabled.Parent == nil, "disabled-prev overlay content should be cleaned")
 
 		-- Dialog blocks focus behind its scrim; Escape still closes it.
 		focusWin:_SetFocus(focusButtonItem)
@@ -1539,8 +1717,729 @@ local ok, result = xpcall(function()
 		focusWin:Open()
 		focusWin:SetToggleKey(false)
 
+		-- Disabled state across the seven controls.
+		local disTheme = focusWin.Theme
+		local function assertNear(actual, expected, context)
+			assert(type(actual) == "number" and math.abs(actual - expected) <= 0.001, context .. " (expected " .. tostring(expected) .. ", got " .. tostring(actual) .. ")")
+		end
+		local disabledSection = tabOne:Section({ Title = "Disabled Section", Opened = true, Columns = 1 })
+		local disButtonHits = 0
+		local disButton = disabledSection:Button({
+			Title = "Disabled Button",
+			Desc = "Muted button",
+			Disabled = true,
+			Callback = function()
+				disButtonHits += 1
+			end,
+		})
+		local disToggleHits = 0
+		local disToggle = disabledSection:Toggle({
+			Title = "Disabled Toggle",
+			Desc = "Muted toggle",
+			Default = false,
+			Disabled = true,
+			Callback = function()
+				disToggleHits += 1
+			end,
+		})
+		local disSliderHits = 0
+		local disSlider = disabledSection:Slider({
+			Title = "Disabled Slider",
+			Desc = "Muted slider",
+			Min = 0,
+			Max = 100,
+			Step = 5,
+			Default = 40,
+			Suffix = "%",
+			Disabled = true,
+			Callback = function()
+				disSliderHits += 1
+			end,
+		})
+		local disInputHits = 0
+		local disInput = disabledSection:Input({
+			Title = "Disabled Input",
+			Desc = "Muted input",
+			Default = "",
+			Disabled = true,
+			Callback = function()
+				disInputHits += 1
+			end,
+		})
+		local disKeybindHits = 0
+		local disKeybind = disabledSection:Keybind({
+			Title = "Disabled Keybind",
+			Desc = "Muted keybind",
+			Default = "F1",
+			Disabled = true,
+			Callback = function()
+				disKeybindHits += 1
+			end,
+		})
+		local disDropdownHits = 0
+		local disDropdown = disabledSection:Dropdown({
+			Title = "Disabled Dropdown",
+			Desc = "Muted dropdown",
+			Values = { "Alpha", "Beta" },
+			Default = "Alpha",
+			Disabled = true,
+			Callback = function()
+				disDropdownHits += 1
+			end,
+		})
+		local disColorHits = 0
+		local disColor = disabledSection:ColorPicker({
+			Title = "Disabled Color",
+			Desc = "Muted color",
+			Default = Color3.fromRGB(120, 120, 120),
+			Disabled = true,
+			Callback = function()
+				disColorHits += 1
+			end,
+		})
+		local disToggleChanges, disSliderChanges, disInputChanges, disKeybindChanges, disDropdownChanges, disColorChanges = 0, 0, 0, 0, 0, 0
+		disToggle:OnChanged(function()
+			disToggleChanges += 1
+		end)
+		disSlider:OnChanged(function()
+			disSliderChanges += 1
+		end)
+		disInput:OnChanged(function()
+			disInputChanges += 1
+		end)
+		disKeybind:OnChanged(function()
+			disKeybindChanges += 1
+		end)
+		disDropdown:OnChanged(function()
+			disDropdownChanges += 1
+		end)
+		disColor:OnChanged(function()
+			disColorChanges += 1
+		end)
+		local disHeaderItem = focusItemFor(disabledSection.Header)
+		local disButtonItem = focusItemFor(disButton.Instance)
+		local disToggleItem = focusItemFor(disToggle.Instance)
+		local disSliderItem = focusItemFor(disSlider.Instance)
+		local disInputItem = focusItemFor(disInput.Instance)
+		local disKeybindItem = focusItemFor(disKeybind.Instance)
+		assert(#focusWin._fItems == 18, "disabled section should register six focus items")
+		assert(focusItemFor(disDropdown.Instance) == nil and focusItemFor(disColor.Instance) == nil, "dropdown and color picker should not register focus items yet")
+		for _, handle in ipairs({ disButton, disToggle, disSlider, disInput, disKeybind, disDropdown, disColor }) do
+			assert(handle:GetDisabled() == true, "Disabled = true should apply initial disabled state")
+		end
+		assert(focusWin:_IsFocusable(disHeaderItem) == true, "disabled section header should stay focusable")
+		for _, item in ipairs({ disButtonItem, disToggleItem, disSliderItem, disInputItem, disKeybindItem }) do
+			assert(item ~= nil and item.d == true, "disabled control focus item should be marked disabled")
+			assert(focusWin:_IsFocusable(item) == false, "disabled control focus item should leave Tab cycle")
+		end
+		local disButtonOverlay = disButton.Instance:FindFirstChild("Overlay")
+		local disButtonAccent = disButton.Instance:FindFirstChild("Accent")
+		local disToggleOverlay = disToggle.Instance:FindFirstChild("Overlay")
+		local disToggleControl = disToggle.Instance:FindFirstChild("Control")
+		local disToggleTrack = disToggleControl ~= nil and disToggleControl:FindFirstChild("Track") or nil
+		local disToggleKnob = disToggleTrack ~= nil and disToggleTrack:FindFirstChild("Knob") or nil
+		local disSliderFill, disSliderKnob, disSliderLabel = findSliderVisual(disSlider)
+		local disSliderTrack = disSliderFill.Parent
+		local disSliderOverlay = disSliderKnob.Parent:FindFirstChild("Overlay")
+		local disInputControl = disInput.Instance:FindFirstChild("Control")
+		local disInputBox = disInputControl ~= nil and disInputControl:FindFirstChild("Input") or nil
+		local disKeybindControl = disKeybind.Instance:FindFirstChild("Control")
+		local disKeybindButton = disKeybindControl ~= nil and disKeybindControl:FindFirstChild("Keybind") or nil
+		local disDropdownControl = disDropdown.Instance:FindFirstChild("Control")
+		local disDropdownButton = disDropdownControl ~= nil and disDropdownControl:FindFirstChild("DropdownButton") or nil
+		local disDropdownLabel = disDropdownButton ~= nil and disDropdownButton:FindFirstChild("Label") or nil
+		local disDropdownChevron = disDropdownButton ~= nil and disDropdownButton:FindFirstChild("Chevron") or nil
+		local disColorControl = disColor.Instance:FindFirstChild("Control")
+		local disColorSwatch = disColorControl ~= nil and disColorControl:FindFirstChild("ColorSwatch") or nil
+		assert(disButtonOverlay ~= nil and disButtonAccent ~= nil, "button visuals should exist")
+		assert(disToggleOverlay ~= nil and disToggleTrack ~= nil and disToggleKnob ~= nil, "toggle visuals should exist")
+		assert(disSliderFill ~= nil and disSliderKnob ~= nil and disSliderLabel ~= nil and disSliderOverlay ~= nil, "slider visuals should exist")
+		assert(disInputBox ~= nil, "input box should exist")
+		assert(disKeybindButton ~= nil, "keybind button should exist")
+		assert(disDropdownButton ~= nil and disDropdownLabel ~= nil, "dropdown visuals should exist")
+		assert(disColorSwatch ~= nil, "color swatch should exist")
+		local function assertRowMuted(handle, label)
+			local root = handle.Instance
+			assert(sameColor(root.BackgroundColor3, disTheme.ControlColor), label .. " root color should stay ControlColor")
+			assertNear(root.BackgroundTransparency, disTheme.DisabledControlTransparency, label .. " root should be muted")
+			local title = root:FindFirstChild("Title")
+			local desc = root:FindFirstChild("Desc")
+			assert(title ~= nil and sameColor(title.TextColor3, disTheme.DisabledText), label .. " title color should be muted")
+			assertNear(title.TextTransparency, disTheme.DisabledTextTransparency, label .. " title transparency should be muted")
+			assert(desc ~= nil and sameColor(desc.TextColor3, disTheme.DisabledText), label .. " desc color should be muted")
+			assertNear(desc.TextTransparency, disTheme.DisabledTextTransparency, label .. " desc transparency should be muted")
+		end
+		local function assertRowEnabled(handle, label)
+			local root = handle.Instance
+			assert(sameColor(root.BackgroundColor3, disTheme.ControlColor), label .. " root color should be restored")
+			assertNear(root.BackgroundTransparency, disTheme.ControlTransparency, label .. " root should be restored")
+			local title = root:FindFirstChild("Title")
+			local desc = root:FindFirstChild("Desc")
+			assert(title ~= nil and sameColor(title.TextColor3, disTheme.TextPrimary), label .. " title color should be restored")
+			assertNear(title.TextTransparency, disTheme.TextPrimaryTransparency, label .. " title transparency should be restored")
+			assert(desc ~= nil and sameColor(desc.TextColor3, disTheme.TextSecondary), label .. " desc color should be restored")
+			assertNear(desc.TextTransparency, disTheme.TextSecondaryTransparency, label .. " desc transparency should be restored")
+		end
+		local disHandles = {
+			{ disButton, "button" },
+			{ disToggle, "toggle" },
+			{ disSlider, "slider" },
+			{ disInput, "input" },
+			{ disKeybind, "keybind" },
+			{ disDropdown, "dropdown" },
+			{ disColor, "color picker" },
+		}
+		for _, entry in ipairs(disHandles) do
+			assertRowMuted(entry[1], "disabled " .. entry[2])
+		end
+		assert(disButtonOverlay.Active == false and disButtonAccent.BackgroundTransparency == 1, "disabled button should hide overlay and accent")
+		assert(disToggleOverlay.Active == false, "disabled toggle overlay should be inactive")
+		assert(sameColor(disToggleTrack.BackgroundColor3, disTheme.ControlColor) and disToggleTrack.BackgroundTransparency == disTheme.DisabledControlTransparency, "disabled toggle track should be muted")
+		assert(sameColor(disToggleKnob.BackgroundColor3, disTheme.DisabledText) and disToggleKnob.BackgroundTransparency == disTheme.DisabledTextTransparency, "disabled toggle knob should be muted")
+		assert(disSliderOverlay.Active == false, "disabled slider overlay should be inactive")
+		assert(sameColor(disSliderFill.BackgroundColor3, disTheme.DisabledText) and disSliderFill.BackgroundTransparency == disTheme.DisabledIconTransparency, "disabled slider fill should be muted")
+		assert(sameColor(disSliderKnob.BackgroundColor3, disTheme.DisabledText) and disSliderKnob.BackgroundTransparency == disTheme.DisabledTextTransparency, "disabled slider knob should be muted")
+		assert(sameColor(disSliderTrack.BackgroundColor3, disTheme.TrackColor) and disSliderTrack.BackgroundTransparency == disTheme.DisabledControlTransparency, "disabled slider track should be muted")
+		assert(sameColor(disSliderLabel.TextColor3, disTheme.DisabledText) and disSliderLabel.TextTransparency == disTheme.DisabledTextTransparency and disSliderLabel.Text == "40%", "disabled slider label should be muted and synced")
+		assert(disInputBox.Active == false and disInputBox.TextEditable == false, "disabled input box should be inactive and read-only")
+		assert(sameColor(disInputBox.BackgroundColor3, disTheme.ControlColor) and disInputBox.BackgroundTransparency == disTheme.DisabledControlTransparency, "disabled input background should be muted")
+		assert(sameColor(disInputBox.TextColor3, disTheme.DisabledText) and disInputBox.TextTransparency == disTheme.DisabledTextTransparency, "disabled input text should be muted")
+		assert(disKeybindButton.Active == false, "disabled keybind button should be inactive")
+		assert(sameColor(disKeybindButton.BackgroundColor3, disTheme.ControlColor) and disKeybindButton.BackgroundTransparency == disTheme.DisabledControlTransparency, "disabled keybind background should be muted")
+		assert(sameColor(disKeybindButton.TextColor3, disTheme.DisabledText) and disKeybindButton.TextTransparency == disTheme.DisabledTextTransparency and disKeybindButton.Text == "F1", "disabled keybind text should be muted and synced")
+		assert(disDropdownButton.Active == false, "disabled dropdown button should be inactive")
+		assert(sameColor(disDropdownButton.BackgroundColor3, disTheme.ControlColor) and disDropdownButton.BackgroundTransparency == disTheme.DisabledControlTransparency, "disabled dropdown background should be muted")
+		assert(sameColor(disDropdownLabel.TextColor3, disTheme.DisabledText) and disDropdownLabel.TextTransparency == disTheme.DisabledTextTransparency and disDropdownLabel.Text == "Alpha", "disabled dropdown label should be muted and synced")
+		if disDropdownChevron ~= nil then
+			assert(sameColor(disDropdownChevron.ImageColor3, disTheme.DisabledText) and disDropdownChevron.ImageTransparency == disTheme.DisabledIconTransparency, "disabled dropdown chevron should be muted")
+		end
+		assert(disColorSwatch.Active == false and disColorSwatch.BackgroundTransparency == disTheme.DisabledControlTransparency, "disabled color swatch should be muted")
+		assert(sameColor(disColorSwatch.BackgroundColor3, disTheme.DisabledText) == false and sameColor(disColorSwatch.BackgroundColor3, Color3.fromRGB(120, 120, 120)), "disabled color swatch should keep its color")
+
+		-- Disabled blocks pointer, touch and keyboard interaction.
+		local blockedInput = { UserInputType = Enum.UserInputType.MouseButton1, Position = Vector3.new(0, 0, 0), KeyCode = Enum.KeyCode.Unknown }
+		activateButton(disButtonOverlay)
+		invokeSignal(disButtonOverlay.InputBegan, blockedInput)
+		invokeSignal(disButtonOverlay.MouseEnter, blockedInput)
+		invokeSignal(disButtonOverlay.MouseLeave, blockedInput)
+		task.wait(0.05)
+		assert(disButtonHits == 0, "disabled button should ignore clicks and hover")
+		assert(disButton.Instance.BackgroundTransparency == disTheme.DisabledControlTransparency, "disabled button hover should not change background")
+		activateButton(disToggleOverlay)
+		invokeSignal(disToggleOverlay.InputBegan, { UserInputType = Enum.UserInputType.Touch, Position = Vector3.new(4, 4, 0), KeyCode = Enum.KeyCode.Unknown })
+		invokeSignal(disToggleOverlay.MouseEnter, blockedInput)
+		invokeSignal(disToggleOverlay.MouseLeave, blockedInput)
+		assert(disToggle:Get() == false and disToggleHits == 0, "disabled toggle should ignore pointer, touch and hover")
+		invokeSignal(disSliderOverlay.InputBegan, blockedInput)
+		invokeSignal(disSliderOverlay.InputBegan, { UserInputType = Enum.UserInputType.Touch, Position = Vector3.new(10, 10, 0), KeyCode = Enum.KeyCode.Unknown })
+		assert(disSlider:Get() == 40 and disSliderHits == 0 and disSliderChanges == 0, "disabled slider should ignore drag input")
+		activateButton(disDropdownButton)
+		assert(focusWin.Overlay:IsOpen() == false and disDropdownHits == 0, "disabled dropdown should not open popover")
+		activateButton(disColorSwatch)
+		assert(focusWin.Overlay:IsOpen() == false and disColorHits == 0, "disabled color picker should not open popover")
+		activateButton(disKeybindButton)
+		assert(focusWin.CapturingKey == false and disKeybind:Get() == "F1" and disKeybindHits == 0, "disabled keybind should not start capture")
+		focusWin:_SetFocus(disButtonItem)
+		assert(pressKey(Enum.KeyCode.Return), "could not press Return on disabled button")
+		assert(disButtonHits == 0, "disabled button should ignore keyboard activation")
+		focusWin:_BlurFocus()
+		focusWin:_SetFocus(disToggleItem)
+		assert(pressKey(Enum.KeyCode.Space), "could not press Space on disabled toggle")
+		assert(disToggle:Get() == false and disToggleHits == 0, "disabled toggle should ignore keyboard activation")
+		focusWin:_BlurFocus()
+		focusWin:_SetFocus(disSliderItem)
+		assert(pressKey(Enum.KeyCode.Right), "could not press Right on disabled slider")
+		assert(disSlider:Get() == 40 and disSliderHits == 0, "disabled slider should ignore keyboard adjustment")
+		focusWin:_BlurFocus()
+		focusWin:_SetFocus(disInputItem)
+		assert(pressKey(Enum.KeyCode.Return), "could not press Return on disabled input")
+		task.wait(0.05)
+		assert(userInputService:GetFocusedTextBox() ~= disInputBox, "disabled input should not capture TextBox focus")
+		focusWin:_BlurFocus()
+		focusWin:_SetFocus(disKeybindItem)
+		assert(pressKey(Enum.KeyCode.Return), "could not press Return on disabled keybind")
+		assert(focusWin.CapturingKey == false, "disabled keybind should ignore keyboard activation")
+		focusWin:_BlurFocus()
+		focusWin:_SetFocus(disHeaderItem)
+		assert(pressKey(Enum.KeyCode.Tab), "could not press Tab from disabled section header")
+		assert(focusWin._fCur == tabOneItem, "Tab should skip disabled focus items and wrap to the first focusable item")
+		focusWin:_BlurFocus()
+
+		-- Programmatic API keeps updating state and visuals while disabled.
+		disToggle:Set(true)
+		assert(disToggle:Get() == true and disToggleChanges == 1 and disToggleHits == 0, "disabled toggle should accept programmatic Set")
+		assert(sameColor(disToggleTrack.BackgroundColor3, disTheme.ControlColor) and disToggleTrack.BackgroundTransparency == disTheme.DisabledControlTransparency, "disabled toggle track should stay muted after programmatic Set")
+		assert(sameColor(disToggleKnob.BackgroundColor3, disTheme.DisabledText) and disToggleKnob.BackgroundTransparency == disTheme.DisabledTextTransparency, "disabled toggle knob should stay muted after programmatic Set")
+		disSlider:Set(75)
+		assert(disSlider:Get() == 75 and disSliderChanges == 1 and disSliderHits == 0, "disabled slider should accept programmatic Set")
+		assert(disSliderLabel.Text == "75%" and math.abs(disSliderFill.Size.X.Offset - 105) < 0.01, "disabled slider UI should sync on programmatic Set")
+		assert(sameColor(disSliderFill.BackgroundColor3, disTheme.DisabledText) and disSliderFill.BackgroundTransparency == disTheme.DisabledIconTransparency, "disabled slider fill should stay muted after programmatic Set")
+		disInput:Set("hello")
+		assert(disInput:Get() == "hello" and disInputBox.Text == "hello" and disInputChanges == 1 and disInputHits == 0, "disabled input should accept programmatic Set")
+		assert(disInputBox.TextEditable == false and disInputBox.Active == false, "programmatic input Set should keep TextBox disabled")
+		disKeybind:Set("F4")
+		assert(disKeybind:Get() == "F4" and disKeybindButton.Text == "F4" and disKeybindChanges == 1 and disKeybindHits == 0, "disabled keybind should accept programmatic Set")
+		assert(sameColor(disKeybindButton.TextColor3, disTheme.DisabledText), "programmatic keybind Set should keep muted text")
+		disDropdown:Set("Beta")
+		assert(disDropdown:Get() == "Beta" and disDropdownLabel.Text == "Beta" and disDropdownChanges == 1 and disDropdownHits == 0, "disabled dropdown should accept programmatic Set")
+		disDropdown:Refresh({ "Gamma", "Delta" })
+		assert(disDropdown:Get() == "Gamma" and disDropdownLabel.Text == "Gamma" and disDropdownChanges == 2 and disDropdownHits == 0, "disabled dropdown should accept programmatic Refresh")
+		assert(sameColor(disDropdownLabel.TextColor3, disTheme.DisabledText) and disDropdownLabel.TextTransparency == disTheme.DisabledTextTransparency, "programmatic dropdown Refresh should keep muted label")
+		disColor:Set(Color3.fromRGB(10, 20, 30))
+		assert(disColorChanges == 1 and disColorHits == 0, "disabled color picker should accept programmatic Set")
+		assert(sameColor(disColorSwatch.BackgroundColor3, disColor:Get()), "disabled color swatch should show programmatic color")
+		assert(not sameColor(disColorSwatch.BackgroundColor3, Color3.fromRGB(120, 120, 120)), "disabled color swatch should change from initial color")
+		assert(disColorSwatch.BackgroundTransparency == disTheme.DisabledControlTransparency, "disabled color swatch should stay muted")
+		for _, entry in ipairs(disHandles) do
+			assertRowMuted(entry[1], "disabled after programmatic " .. entry[2])
+		end
+
+		-- SetDisabled(false) restores visuals and preserves state.
+		for _, handle in ipairs({ disButton, disToggle, disSlider, disInput, disKeybind, disDropdown, disColor }) do
+			handle:SetDisabled(false)
+			assert(handle:GetDisabled() == false, "SetDisabled(false) should re-enable control")
+		end
+		for _, entry in ipairs(disHandles) do
+			assertRowEnabled(entry[1], "reenabled " .. entry[2])
+		end
+		assert(disButtonOverlay.Active == true and disButtonAccent.BackgroundTransparency == 0, "reenabled button should restore overlay and accent")
+		assert(disToggleOverlay.Active == true, "reenabled toggle overlay should be active")
+		assert(sameColor(disToggleTrack.BackgroundColor3, disTheme.Accent) and disToggleTrack.BackgroundTransparency == 0, "reenabled checked toggle track should use accent")
+		assert(sameColor(disToggleKnob.BackgroundColor3, disTheme.OnAccent) and disToggleKnob.BackgroundTransparency == 0, "reenabled checked toggle knob should use OnAccent")
+		assert(disSliderOverlay.Active == true, "reenabled slider overlay should be active")
+		assert(sameColor(disSliderFill.BackgroundColor3, disTheme.Accent) and disSliderFill.BackgroundTransparency == 0, "reenabled slider fill should use accent")
+		assert(sameColor(disSliderKnob.BackgroundColor3, disTheme.Accent) and disSliderKnob.BackgroundTransparency == 0, "reenabled slider knob should use accent")
+		assert(sameColor(disSliderTrack.BackgroundColor3, disTheme.TrackColor) and disSliderTrack.BackgroundTransparency == disTheme.TrackTransparency, "reenabled slider track should be restored")
+		assert(sameColor(disSliderLabel.TextColor3, disTheme.TextSecondary) and disSliderLabel.TextTransparency == disTheme.TextSecondaryTransparency and disSliderLabel.Text == "75%", "reenabled slider label should be restored")
+		assert(disInputBox.Active == true and disInputBox.TextEditable == true and disInputBox.Text == "hello", "reenabled input should restore TextBox and value")
+		assert(disInputBox.BackgroundTransparency == disTheme.ControlTransparency and sameColor(disInputBox.TextColor3, disTheme.TextPrimary) and disInputBox.TextTransparency == disTheme.TextPrimaryTransparency, "reenabled input visuals should be restored")
+		assert(disKeybindButton.Active == true and disKeybindButton.Text == "F4", "reenabled keybind should restore button and value")
+		assert(disKeybindButton.BackgroundTransparency == disTheme.ControlTransparency and sameColor(disKeybindButton.TextColor3, disTheme.TextPrimary) and disKeybindButton.TextTransparency == disTheme.TextPrimaryTransparency, "reenabled keybind visuals should be restored")
+		assert(disDropdownButton.Active == true and disDropdownLabel.Text == "Gamma", "reenabled dropdown should restore button and value")
+		assert(disDropdownButton.BackgroundTransparency == disTheme.ControlTransparency and sameColor(disDropdownLabel.TextColor3, disTheme.TextPrimary) and disDropdownLabel.TextTransparency == disTheme.TextPrimaryTransparency, "reenabled dropdown visuals should be restored")
+		assert(disColorSwatch.Active == true and disColorSwatch.BackgroundTransparency == 0, "reenabled color swatch should be active and opaque")
+		for _, item in ipairs({ disButtonItem, disToggleItem, disSliderItem, disInputItem, disKeybindItem }) do
+			assert(item.d == false and focusWin:_IsFocusable(item) == true, "reenabled control focus item should return to Tab cycle")
+		end
+
+		-- Disabling a focused control blurs it and hides the focus ring.
+		for _, entry in ipairs({
+			{ disButton, disButtonItem, "button" },
+			{ disToggle, disToggleItem, "toggle" },
+			{ disSlider, disSliderItem, "slider" },
+			{ disInput, disInputItem, "input" },
+			{ disKeybind, disKeybindItem, "keybind" },
+		}) do
+			local handle = entry[1]
+			local item = entry[2]
+			local label = entry[3]
+			focusWin:_SetFocus(item)
+			assert(focusWin._fCur == item, "focus should be set on " .. label .. " before disabling")
+			handle:SetDisabled(true)
+			assert(focusWin._fCur == nil, "disabling focused " .. label .. " should clear focus")
+			assert(focusWin._fStroke.Enabled == false and focusWin._fStroke.Parent == focusWin.Root, "disabling focused " .. label .. " should hide focus ring")
+			assert(item.d == true and focusWin:_IsFocusable(item) == false, "disabled " .. label .. " focus item should not be focusable")
+			handle:SetDisabled(false)
+			assert(item.d == false and focusWin:_IsFocusable(item) == true, "reenabled " .. label .. " focus item should be focusable")
+		end
+
+		-- Re-enabled controls respond to pointer and keyboard again.
+		activateButton(disButtonOverlay)
+		assert(disButtonHits == 1, "reenabled button should fire Callback on click")
+		focusWin:_SetFocus(disToggleItem)
+		assert(pressKey(Enum.KeyCode.Space), "could not toggle reenabled toggle with Space")
+		assert(disToggle:Get() == false and disToggleHits == 1, "reenabled toggle should toggle with Space")
+		focusWin:_SetFocus(disSliderItem)
+		assert(pressKey(Enum.KeyCode.Right), "could not step reenabled slider with Right")
+		assert(disSlider:Get() == 80 and disSliderHits == 1 and disSliderLabel.Text == "80%", "reenabled slider should step with Right")
+		activateButton(disDropdownButton)
+		assert(focusWin.Overlay:IsOpen() == true, "reenabled dropdown should open popover")
+		disDropdown:SetDisabled(true)
+		assert(focusWin.Overlay:IsOpen() == false, "disabling dropdown should close popover")
+		assert(disDropdown:Get() == "Gamma", "dropdown disabled should preserve value")
+		disDropdown:SetDisabled(false)
+		activateButton(disColorSwatch)
+		assert(focusWin.Overlay:IsOpen() == true, "reenabled color picker should open popover")
+		disColor:SetDisabled(true)
+		assert(focusWin.Overlay:IsOpen() == false, "disabling color picker should close popover")
+		assert(disColorSwatch.Active == false, "disabled color swatch should be inactive")
+		disColor:SetDisabled(false)
+		assert(disColorSwatch.Active == true, "reenabled color swatch should be active")
+		focusWin:_SetFocus(disInputItem)
+		local inputHitsBefore = disInputHits
+		local inputChangesBefore = disInputChanges
+		assert(pressKey(Enum.KeyCode.Return), "could not capture input TextBox with Return")
+		task.wait(0.05)
+		assert(userInputService:GetFocusedTextBox() == disInputBox, "Return on focused input should capture TextBox")
+		disInputBox.Text = "typed"
+		pcall(function()
+			disInputBox:ReleaseFocus()
+		end)
+		task.wait(0.05)
+		assert(disInput:Get() == "typed", "FocusLost should commit typed input text")
+		assert(disInputHits == inputHitsBefore + 1 and disInputChanges == inputChangesBefore + 1, "FocusLost should commit pending text once")
+		pcall(function()
+			disInputBox:ReleaseFocus()
+		end)
+		task.wait(0.05)
+		assert(disInputHits == inputHitsBefore + 1 and disInputChanges == inputChangesBefore + 1, "releasing same text should not fire extra callbacks")
+		focusWin:_SetFocus(disInputItem)
+		assert(pressKey(Enum.KeyCode.Space), "could not capture input TextBox with Space")
+		task.wait(0.05)
+		assert(userInputService:GetFocusedTextBox() == disInputBox, "Space on focused input should capture TextBox")
+		disInputBox.Text = "pending"
+		local pendingHits = disInputHits
+		local pendingChanges = disInputChanges
+		disInput:SetDisabled(true)
+		task.wait(0.05)
+		assert(userInputService:GetFocusedTextBox() ~= disInputBox, "disabling focused input should release TextBox")
+		assert(disInput:Get() == "pending", "disabling focused input should commit pending text")
+		assert(disInputHits == pendingHits + 1 and disInputChanges == pendingChanges + 1, "pending text should commit once when disabling")
+		assert(disInputBox.Active == false and disInputBox.TextEditable == false, "disabled input should deactivate TextBox")
+		assert(focusWin._fCur == nil, "disabling focused input should clear focus")
+		disInput:SetDisabled(false)
+		assert(disInputBox.Active == true and disInputBox.TextEditable == true, "reenabled input should reactivate TextBox")
+
+		-- Keybind keyboard activation, cancel, clear and runtime disable.
+		local kbHits = disKeybindHits
+		focusWin:_SetFocus(disKeybindItem)
+		assert(pressKey(Enum.KeyCode.Return), "could not start keybind capture with Return")
+		assert(focusWin.CapturingKey == true, "Return on focused keybind should start capture")
+		assert(string.find(disKeybindButton.Text, "Press a key", 1, true) == 1, "capturing keybind should show prompt")
+		assert(focusWin._fCur == disKeybindItem and focusWin._fStroke.Parent == disKeybind.Instance, "focus ring should stay on capturing keybind")
+		assert(pressKey(Enum.KeyCode.G), "could not press G during keybind capture")
+		assert(disKeybind:Get() == "G" and disKeybindHits == kbHits + 1 and focusWin.CapturingKey == false, "G should commit keybind")
+		assert(disKeybindButton.Text == "G", "keybind button should show committed key")
+		assert(focusWin._fCur == disKeybindItem and focusWin._fStroke.Parent == disKeybind.Instance and focusWin._fStroke.Enabled == true, "focus ring should stay after keybind commit")
+		kbHits = disKeybindHits
+		assert(pressKey(Enum.KeyCode.Return), "could not restart keybind capture with Return")
+		assert(focusWin.CapturingKey == true, "Return should restart keybind capture")
+		assert(pressKey(Enum.KeyCode.Escape), "could not cancel keybind capture with Escape")
+		assert(disKeybind:Get() == "G" and disKeybindHits == kbHits and focusWin.CapturingKey == false, "Escape should cancel keybind capture without commit")
+		assert(focusWin._fCur == disKeybindItem and focusWin._fStroke.Parent == disKeybind.Instance, "focus ring should stay after keybind cancel")
+		kbHits = disKeybindHits
+		assert(pressKey(Enum.KeyCode.Return), "could not restart keybind capture for clear")
+		assert(focusWin.CapturingKey == true, "Return should start keybind capture before clear")
+		assert(pressKey(Enum.KeyCode.Backspace), "could not clear keybind with Backspace")
+		assert(disKeybind:Get() == nil and disKeybindButton.Text == "None" and disKeybindHits == kbHits + 1 and focusWin.CapturingKey == false, "Backspace should clear keybind")
+		assert(focusWin._fCur == disKeybindItem and focusWin._fStroke.Parent == disKeybind.Instance, "focus ring should stay after keybind clear")
+		kbHits = disKeybindHits
+		assert(pressKey(Enum.KeyCode.Return), "could not restart keybind capture for Delete")
+		assert(focusWin.CapturingKey == true, "Return should start keybind capture before Delete")
+		assert(pressKey(Enum.KeyCode.Delete), "could not press Delete during keybind capture")
+		assert(disKeybind:Get() == nil and disKeybindHits == kbHits and focusWin.CapturingKey == false, "Delete on empty keybind should not fire Callback")
+		assert(focusWin._fCur == disKeybindItem and focusWin._fStroke.Parent == disKeybind.Instance, "focus ring should stay after Delete clear")
+		kbHits = disKeybindHits
+		assert(pressKey(Enum.KeyCode.Return), "could not start keybind capture before disabling")
+		assert(focusWin.CapturingKey == true, "keybind capture should be active before disable")
+		disKeybind:SetDisabled(true)
+		assert(focusWin.CapturingKey == false, "SetDisabled(true) during capture should cancel keybind capture")
+		assert(disKeybind:Get() == nil and disKeybindHits == kbHits, "cancelled capture by disable must not commit")
+		assert(focusWin._fCur == nil and focusWin._fStroke.Enabled == false, "disabling capturing keybind should blur focus")
+		assert(pressKey(Enum.KeyCode.F5), "could not press F5 while keybind is disabled")
+		assert(disKeybind:Get() == nil and disKeybindHits == kbHits, "disabled keybind should ignore keys")
+		activateButton(disKeybindButton)
+		assert(focusWin.CapturingKey == false, "disabled keybind should not start capture on click")
+		focusWin:_SetFocus(disKeybindItem)
+		assert(pressKey(Enum.KeyCode.Return), "could not press Return on disabled keybind")
+		assert(focusWin.CapturingKey == false, "disabled keybind should not start capture via keyboard")
+		focusWin:_BlurFocus()
+		disKeybind:SetDisabled(false)
+		focusWin:_SetFocus(disKeybindItem)
+		assert(pressKey(Enum.KeyCode.Space), "could not restart keybind capture with Space")
+		assert(focusWin.CapturingKey == true, "reenabled keybind should start capture with Space")
+		assert(pressKey(Enum.KeyCode.Escape), "could not cancel keybind capture after re-enable")
+		assert(focusWin.CapturingKey == false, "Escape should cancel keybind capture after re-enable")
+		focusWin:_BlurFocus()
+
+		-- Destroyed disabled controls become safe no-ops.
+		disabledSection:Destroy()
+		assert(focusWin._fCur == nil, "destroying disabled section should clear focus")
+		assert(#focusWin._fItems == 12, "destroying disabled section should remove its focus items")
+		for _, entry in ipairs(disHandles) do
+			local handle = entry[1]
+			local label = entry[2]
+			assert(handle:GetDisabled() == false, "destroyed " .. label .. " GetDisabled should be false")
+			local ok, err = pcall(function()
+				handle:SetDisabled(true)
+				assert(handle:GetDisabled() == false, "destroyed " .. label .. " should stay enabled after SetDisabled")
+				handle:SetDisabled(false)
+			end)
+			assert(ok, "destroyed " .. label .. " SetDisabled/GetDisabled should not error: " .. tostring(err))
+		end
+
+		-- Dialog disabled buttons keep variant visuals and ignore clicks.
+		local dialogCalls = { 0, 0, 0, 0 }
+		local disabledDialog = Frequency:Dialog({
+			Title = "Disabled Dialog",
+			Content = "Disabled buttons",
+			Buttons = {
+				{ Title = "Accent Disabled", Variant = "Accent", Disabled = true, Callback = function() dialogCalls[1] += 1 end },
+				{ Title = "Danger Disabled", Variant = "Danger", Disabled = true, Callback = function() dialogCalls[2] += 1 end },
+				{ Title = "Default Disabled", Disabled = true, Callback = function() dialogCalls[3] += 1 end },
+				{ Title = "Enabled", Variant = "Accent", Callback = function() dialogCalls[4] += 1 end },
+			},
+		})
+		assert(disabledDialog ~= nil and disabledDialog.Instance ~= nil and disabledDialog.Instance.Parent ~= nil, "disabled dialog fixture should open")
+		local dialogButtons = disabledDialog.Instance:FindFirstChild("Buttons")
+		assert(dialogButtons ~= nil, "dialog should have Buttons frame")
+		local dlgAccent = dialogButtons:FindFirstChild("Button1")
+		local dlgDanger = dialogButtons:FindFirstChild("Button2")
+		local dlgDefault = dialogButtons:FindFirstChild("Button3")
+		local dlgEnabled = dialogButtons:FindFirstChild("Button4")
+		assert(dlgAccent ~= nil and dlgDanger ~= nil and dlgDefault ~= nil and dlgEnabled ~= nil, "dialog buttons should be named Button1..Button4")
+		for _, entry in ipairs({ { dlgAccent, "accent" }, { dlgDanger, "danger" }, { dlgDefault, "default" } }) do
+			local button = entry[1]
+			local label = entry[2]
+			assert(button.Active == false, "disabled dialog " .. label .. " button should be inactive")
+			assert(sameColor(button.TextColor3, disTheme.DisabledText), "disabled dialog " .. label .. " text color should be muted")
+			assertNear(button.TextTransparency, disTheme.DisabledTextTransparency, "disabled dialog " .. label .. " text transparency should be muted")
+			assertNear(button.BackgroundTransparency, disTheme.DisabledControlTransparency, "disabled dialog " .. label .. " background should be muted")
+		end
+		assert(sameColor(dlgAccent.BackgroundColor3, disTheme.Accent), "disabled accent dialog button should keep accent variant color")
+		assert(sameColor(dlgDanger.BackgroundColor3, disTheme.ErrorFill), "disabled danger dialog button should keep danger variant color")
+		assert(sameColor(dlgDefault.BackgroundColor3, disTheme.ControlColor), "disabled default dialog button should keep default variant color")
+		activateButton(dlgAccent)
+		activateButton(dlgDanger)
+		activateButton(dlgDefault)
+		assert(dialogCalls[1] == 0 and dialogCalls[2] == 0 and dialogCalls[3] == 0, "disabled dialog buttons should not fire Callback")
+		assert(disabledDialog.Instance.Parent ~= nil, "disabled dialog buttons should not close the dialog")
+		activateButton(dlgEnabled)
+		assert(dialogCalls[4] == 1, "enabled dialog button should fire Callback")
+		assert(disabledDialog.Instance.Parent == nil, "enabled dialog button should close the dialog")
+
+		-- CloseButton is the last Tab item and closes with Return or Space.
+		focusWin:_SetFocus(focusCloseItem)
+		assert(pressKey(Enum.KeyCode.Return), "could not press Return on close button")
+		assert(focusWin:IsOpen() == false, "Return on close button should close window")
+		assert(focusWin._fCur == nil and focusWin._fStroke.Enabled == false and focusWin._fStroke.Parent == focusWin.Root, "Return close should clear focus and hide ring")
+		focusWin:Open()
+		focusWin:_SetFocus(focusCloseItem)
+		assert(pressKey(Enum.KeyCode.Space), "could not press Space on close button")
+		assert(focusWin:IsOpen() == false, "Space on close button should close window")
+		assert(focusWin._fCur == nil, "Space close should clear focus")
+
 		focusWin:Destroy()
 		assert(#Frequency.windows == 0, "focus test window should be destroyed")
+	end
+	do
+		-- Multi-window activation, pointer raising and promotion.
+		local userInputService = game:GetService("UserInputService")
+		local getconnections = getExecutorFunction("getconnections")
+		assert(getconnections ~= nil, "multi-window tests need getconnections")
+		local camera = workspace.CurrentCamera
+		local viewport = camera ~= nil and camera.ViewportSize or Vector2.new(800, 600)
+		local vw = math.max(240, viewport.X)
+		local vh = math.max(200, viewport.Y)
+		local rootW = math.min(140, math.max(40, math.floor((vw - 140) / 2)))
+		local rootH = math.min(120, math.max(60, vh - 100))
+
+		local function findWindowItem(win, visual)
+			for _, focusItem in ipairs(win._fItems) do
+				if focusItem.v == visual then
+					return focusItem
+				end
+			end
+			return nil
+		end
+		local function makeWindow(title)
+			local win = Frequency:CreateWindow({
+				Title = title,
+				OpenButton = false,
+				ToggleKey = false,
+				LowPower = true,
+			})
+			local tab = win:Tab({ Title = title .. " Tab" })
+			local section = tab:Section({ Title = title .. " Section", Opened = true })
+			local button = section:Button({ Title = title .. " Button" })
+			local item = findWindowItem(win, button.Instance)
+			assert(item ~= nil, title .. " button focus item should register")
+			return win, button, item
+		end
+		local function firePointer(x, y, touch, gameProcessed)
+			local okConns, connections = pcall(getconnections, userInputService.InputBegan)
+			assert(okConns and type(connections) == "table" and #connections > 0, "could not read InputBegan connections for pointer test")
+			local input = {
+				UserInputType = touch and Enum.UserInputType.Touch or Enum.UserInputType.MouseButton1,
+				Position = Vector3.new(x, y, 0),
+				KeyCode = Enum.KeyCode.Unknown,
+			}
+			local invoked = 0
+			for _, connection in ipairs(connections) do
+				local callback = connection.Function or connection.func
+				if type(callback) == "function" then
+					local ok, err = pcall(callback, input, gameProcessed == true)
+					assert(ok, "pointer InputBegan callback failed: " .. tostring(err))
+					invoked += 1
+				end
+			end
+			task.wait(0.05)
+			assert(invoked > 0, "pointer input should reach InputBegan listeners")
+			return invoked
+		end
+
+		local winA, buttonA, itemA = makeWindow("Multi A")
+		local winB, buttonB, itemB = makeWindow("Multi B")
+		assert(winA:IsOpen() == false and winB:IsOpen() == false, "multi-window fixtures should start closed")
+		assert(#Frequency.windows == 2, "multi-window fixtures should be registered")
+
+		winA:Open()
+		assert(winA:IsOpen() == true and winA.Instance.DisplayOrder == 99, "winA should open active at DisplayOrder 99")
+		winA:_SetFocus(itemA)
+		assert(winA._fCur == itemA, "winA button should take focus")
+		winB:Open()
+		assert(winB:IsOpen() == true and winB.Instance.DisplayOrder == 99, "winB should become active at DisplayOrder 99")
+		assert(winA.Instance.DisplayOrder == 10, "previous active winA should drop to DisplayOrder 10")
+		assert(winA._fCur == nil, "opening winB should blur winA control focus")
+		assert(winA._fStroke.Enabled == false and winA._fStroke.Parent == winA.Root, "opening winB should hide winA focus ring")
+		assert(winB._fCur == nil, "winB should start without control focus")
+
+		winA:Close()
+		assert(winA:IsOpen() == false and winA.Instance.DisplayOrder == 10, "closing inactive winA should keep it at DisplayOrder 10")
+		assert(winB:IsOpen() == true and winB.Instance.DisplayOrder == 99, "closing inactive winA should not change active winB")
+		winB:_SetFocus(itemB)
+		winA:Open()
+		assert(winA.Instance.DisplayOrder == 99 and winB.Instance.DisplayOrder == 10, "reopening winA should activate it")
+		assert(winB._fCur == nil and winB._fStroke.Enabled == false and winB._fStroke.Parent == winB.Root, "reopening winA should clear winB focus")
+		assert(winA._fCur == nil, "reopened winA should start without focus")
+
+		winA.Root.Size = UDim2.fromOffset(rootW, rootH)
+		winA.Root.Position = UDim2.fromOffset(10, 10)
+		winB.Root.Size = UDim2.fromOffset(rootW, rootH)
+		winB.Root.Position = UDim2.fromOffset(10 + rootW + 10, 10)
+		task.wait(0.1)
+		local posA, sizeA = winA.Root.AbsolutePosition, winA.Root.AbsoluteSize
+		local posB, sizeB = winB.Root.AbsolutePosition, winB.Root.AbsoluteSize
+		assert(sizeA.X > 0 and sizeA.Y > 0 and sizeB.X > 0 and sizeB.Y > 0, "window roots should have measurable bounds")
+		local cxA, cyA = posA.X + sizeA.X * 0.5, posA.Y + sizeA.Y * 0.5
+		local cxB, cyB = posB.X + sizeB.X * 0.5, posB.Y + sizeB.Y * 0.5
+		assert(cxB > posA.X + sizeA.X, "test windows should not overlap")
+
+		winA:_SetFocus(itemA)
+		firePointer(cxB, cyB, false, true)
+		assert(winB.Instance.DisplayOrder == 99 and winA.Instance.DisplayOrder == 10, "click on winB should activate it even with gameProcessed")
+		assert(winA._fCur == nil, "pointer activation should blur previous window focus")
+		assert(winB._fCur == nil, "pointer activation should not move control focus")
+		winB:_SetFocus(itemB)
+		firePointer(cxB, cyB, false, true)
+		assert(winB.Instance.DisplayOrder == 99 and winA.Instance.DisplayOrder == 10, "click on active window should keep it active")
+		assert(winB._fCur == itemB, "click on active window should preserve its control focus")
+		assert(winA._fCur == nil, "inactive window focus should stay empty")
+		firePointer(cxA, cyA, true, true)
+		assert(winA.Instance.DisplayOrder == 99 and winB.Instance.DisplayOrder == 10, "touch on winA should activate it")
+		assert(winB._fCur == nil, "touch activation should blur previous window focus")
+		assert(winA._fCur == nil, "touch activation should not move control focus")
+		winA:_SetFocus(itemA)
+		firePointer(cxA, cyA, false, true)
+		assert(winA.Instance.DisplayOrder == 99 and winA._fCur == itemA, "clicking active window should preserve focus")
+		local emptyX, emptyY = vw - 2, vh - 2
+		local hitA = emptyX >= posA.X and emptyX <= posA.X + sizeA.X and emptyY >= posA.Y and emptyY <= posA.Y + sizeA.Y
+		local hitB = emptyX >= posB.X and emptyX <= posB.X + sizeB.X and emptyY >= posB.Y and emptyY <= posB.Y + sizeB.Y
+		assert(not hitA and not hitB, "empty click point should be outside both windows")
+		firePointer(emptyX, emptyY, false, true)
+		assert(winA.Instance.DisplayOrder == 99 and winB.Instance.DisplayOrder == 10, "empty click should not change active window")
+		assert(winA._fCur == itemA, "empty click should not change control focus")
+
+		local savedBPos = winB.Root.Position
+		winB.Root.Position = winA.Root.Position
+		task.wait(0.1)
+		firePointer(cxA, cyA, false, true)
+		assert(winA.Instance.DisplayOrder == 99 and winB.Instance.DisplayOrder == 10, "overlapping click should keep topmost active window active")
+		assert(winA._fCur == itemA, "overlapping click on active window should preserve its focus")
+		winB.Root.Position = savedBPos
+		task.wait(0.1)
+
+		local layerGui = nil
+		local function inspectHost(host)
+			if layerGui ~= nil or host == nil then
+				return
+			end
+			local ok, found = pcall(function()
+				return host:FindFirstChild("FrequencyUIOverlay")
+			end)
+			if ok and found ~= nil and found:IsA("ScreenGui") then
+				layerGui = found
+			end
+		end
+		local gethui = getExecutorFunction("gethui")
+		if type(gethui) == "function" then
+			local ok, host = pcall(gethui)
+			if ok then
+				inspectHost(host)
+			end
+		end
+		pcall(function()
+			inspectHost(game:GetService("CoreGui"))
+		end)
+		pcall(function()
+			local players = game:GetService("Players")
+			if players.LocalPlayer ~= nil then
+				inspectHost(players.LocalPlayer:FindFirstChild("PlayerGui"))
+			end
+		end)
+		local guardDialog = Frequency:Dialog({
+			Title = "Pointer Guard",
+			Content = "Blocks pointer activation",
+			Buttons = { { Title = "OK", Variant = "Accent" } },
+		})
+		assert(guardDialog ~= nil and guardDialog.Instance ~= nil and guardDialog.Instance.Parent ~= nil, "pointer guard dialog should open")
+		if layerGui ~= nil then
+			assert(layerGui.DisplayOrder == 100, "overlay layer should stay at DisplayOrder 100")
+			assert(layerGui.DisplayOrder > winA.Instance.DisplayOrder, "overlay layer should stay above active windows")
+		end
+		firePointer(cxB, cyB, false, true)
+		assert(winA.Instance.DisplayOrder == 99 and winB.Instance.DisplayOrder == 10, "open dialog should block pointer window activation")
+		assert(winA._fCur == itemA, "blocked pointer activation should preserve active window focus")
+		guardDialog:Close()
+		assert(guardDialog.Instance.Parent == nil, "pointer guard dialog should close")
+		firePointer(cxB, cyB, false, true)
+		assert(winB.Instance.DisplayOrder == 99 and winA.Instance.DisplayOrder == 10, "pointer activation should resume after dialog closes")
+		assert(winA._fCur == nil, "activating winB after dialog should blur winA focus")
+
+		local winC = makeWindow("Multi C")
+		winB:_SetFocus(itemB)
+		winC:Open()
+		assert(winC.Instance.DisplayOrder == 99 and winB.Instance.DisplayOrder == 10 and winA.Instance.DisplayOrder == 10, "opening winC should deactivate winB and leave winA inactive")
+		assert(winB._fCur == nil and winB._fStroke.Enabled == false and winB._fStroke.Parent == winB.Root, "opening winC should clear winB focus")
+		winC:Close()
+		assert(winC:IsOpen() == false and winC.Instance.DisplayOrder == 10, "closing active winC should hide it at DisplayOrder 10")
+		assert(winB.Instance.DisplayOrder == 99 and winA.Instance.DisplayOrder == 10, "closing active winC should promote most recently activated open window")
+		winB:Close()
+		assert(winB:IsOpen() == false and winB.Instance.DisplayOrder == 10, "closing promoted winB should deactivate it")
+		assert(winA.Instance.DisplayOrder == 99, "closing winB should promote remaining open winA")
+
+		winB:Open()
+		assert(winB.Instance.DisplayOrder == 99 and winA.Instance.DisplayOrder == 10, "reopening winB should activate it")
+		winA:Close()
+		assert(winA:IsOpen() == false and winA.Instance.DisplayOrder == 10, "closing inactive winA should keep it inactive")
+		assert(winB:IsOpen() and winB.Instance.DisplayOrder == 99, "closing inactive winA should not change active winB")
+		winA:Open()
+		assert(winA.Instance.DisplayOrder == 99 and winB.Instance.DisplayOrder == 10, "reopening winA should activate it")
+		winB:Close()
+		assert(winB:IsOpen() == false and winB.Instance.DisplayOrder == 10, "closing inactive winB should keep it inactive")
+		assert(winA.Instance.DisplayOrder == 99, "closing inactive winB should not change active winA")
+
+		winA:SetToggleKey(Enum.KeyCode.F6)
+		winB:Open()
+		assert(winB.Instance.DisplayOrder == 99 and winA.Instance.DisplayOrder == 10 and winA:IsOpen() == true, "winB should be active while winA remains open")
+		assert(pressKey(Enum.KeyCode.F6), "could not press winA ToggleKey")
+		assert(winA:IsOpen() == false, "winA ToggleKey should close winA even while another window is active")
+		assert(winB:IsOpen() == true and winB.Instance.DisplayOrder == 99, "winA ToggleKey should not disturb active winB")
+		assert(pressKey(Enum.KeyCode.F6), "could not press winA ToggleKey again")
+		assert(winA:IsOpen() == true and winA.Instance.DisplayOrder == 99 and winB.Instance.DisplayOrder == 10, "winA ToggleKey reopen should activate winA")
+		winA:SetToggleKey(false)
+
+		winC:Open()
+		assert(winC.Instance.DisplayOrder == 99 and winA.Instance.DisplayOrder == 10 and winB.Instance.DisplayOrder == 10, "opening winC should activate it above winA and winB")
+		assert(#Frequency.windows == 3, "three windows should be registered")
+		winC:Destroy()
+		assert(#Frequency.windows == 2, "destroying winC should unregister it")
+		assert(winA.Instance.DisplayOrder == 99 and winB.Instance.DisplayOrder == 10, "destroying active winC should promote most recently activated open window")
+		winB:Destroy()
+		assert(#Frequency.windows == 1, "destroying inactive winB should unregister it")
+		assert(winA:IsOpen() == true and winA.Instance.DisplayOrder == 99, "destroying inactive winB should leave active winA untouched")
+		winA:Destroy()
+		assert(#Frequency.windows == 0, "destroying last window should leave no windows")
 	end
 	-- Public entry points also accept dot syntax (Frequency is a module table).
 	Frequency.RegisterIcons({ smoke_dot_icon = "rbxassetid://98755624629571" })

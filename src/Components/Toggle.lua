@@ -17,6 +17,7 @@ local KNOB_DURATION = 0.12
 function Toggle(ctx, config)
 	config = config or {}
 	local theme = ctx.Theme
+	local disabled = config.Disabled == true
 	local row = Row.new(ctx, {
 		Title = config.Title,
 		Desc = config.Desc,
@@ -61,6 +62,7 @@ function Toggle(ctx, config)
 		BorderSizePixel = 0,
 		Text = "",
 		AutoButtonColor = false,
+		Active = not disabled,
 		ZIndex = 5,
 		Parent = row.Root,
 	})
@@ -72,9 +74,13 @@ function Toggle(ctx, config)
 	local connections = {}
 	local destroyed = false
 	local knobTween = nil
+	local focusItem = nil
 	local h, p, u = 0, nil, Enum.UserInputType
 
 	local function f()
+		if destroyed or disabled then
+			return
+		end
 		ctx.Motion:Tween(row.Root, theme.MotionFast, {
 			BackgroundTransparency = p and theme.ControlPressedTransparency
 				or h and theme.ControlHoverTransparency
@@ -86,7 +92,12 @@ function Toggle(ctx, config)
 		if destroyed then
 			return
 		end
-		if checked then
+		if disabled then
+			track.BackgroundColor3 = theme.ControlColor
+			track.BackgroundTransparency = theme.DisabledControlTransparency
+			knob.BackgroundColor3 = theme.DisabledText
+			knob.BackgroundTransparency = theme.DisabledTextTransparency
+		elseif checked then
 			track.BackgroundColor3 = theme.Accent
 			track.BackgroundTransparency = 0
 			knob.BackgroundColor3 = theme.OnAccent
@@ -121,6 +132,9 @@ function Toggle(ctx, config)
 	end
 
 	apply(not not state:Get(), false)
+	if disabled then
+		row.SetDisabled(true)
+	end
 
 	handle.Get = function()
 		return not not state:Get()
@@ -131,6 +145,29 @@ function Toggle(ctx, config)
 			return
 		end
 		state:Set(not not value)
+	end
+
+	handle.GetDisabled = function()
+		if destroyed then
+			return false
+		end
+		return disabled
+	end
+
+	handle.SetDisabled = function(value)
+		if destroyed then
+			return
+		end
+		disabled = value == true
+		row.SetDisabled(disabled)
+		overlay.Active = not disabled
+		if disabled then
+			h = 0
+			p = nil
+		end
+		ctx.Window:_DisableFocus(focusItem, disabled)
+		apply(not not state:Get(), false)
+		f()
 	end
 
 	handle.OnChanged = function(fn)
@@ -151,7 +188,7 @@ function Toggle(ctx, config)
 	end))
 
 	local function activate()
-		if destroyed then
+		if destroyed or disabled then
 			return
 		end
 		local nextValue = not handle.Get()
@@ -161,9 +198,15 @@ function Toggle(ctx, config)
 	end
 
 	table.insert(connections, overlay.Activated:Connect(activate))
-	local focusItem = ctx.Window:_AddFocus(row.Root, activate)
+	focusItem = ctx.Window:_AddFocus(row.Root, activate)
+	if disabled then
+		ctx.Window:_DisableFocus(focusItem, true)
+	end
 
 	overlay.InputBegan:Connect(function(i)
+		if destroyed or disabled then
+			return
+		end
 		local k = i.UserInputType
 		if not p and (k == u.MouseButton1 or k == u.Touch) then
 			p = i
@@ -172,17 +215,26 @@ function Toggle(ctx, config)
 	end)
 
 	overlay.MouseEnter:Connect(function()
+		if destroyed or disabled then
+			return
+		end
 		h = 1
 		f()
 	end)
 
 	overlay.MouseLeave:Connect(function()
+		if destroyed or disabled then
+			return
+		end
 		h = 0
 		p = nil
 		f()
 	end)
 
 	table.insert(connections, game:GetService("UserInputService").InputEnded:Connect(function(i)
+		if destroyed or disabled then
+			return
+		end
 		if p and i.UserInputType == p.UserInputType then
 			p = nil
 			f()

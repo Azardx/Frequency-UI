@@ -17,8 +17,102 @@ function Overlay.new(window)
 		_scale = window.Scale,
 		_frame = window.OverlayFrame,
 		_current = nil,
+		_items = {},
 		_destroyed = false,
 	}, Overlay)
+end
+
+function Overlay:_AddFocus(visual, activate, key)
+	if self._destroyed then
+		return nil
+	end
+	local item = { v = visual, a = activate, k = key }
+	self._items[#self._items + 1] = item
+	return item
+end
+
+function Overlay:_RemoveFocus(item)
+	if item == nil then
+		return
+	end
+	local index = table.find(self._items, item)
+	if index ~= nil then
+		table.remove(self._items, index)
+	end
+	local window = self._window
+	if window ~= nil and window._fCur == item then
+		window:_BlurFocus()
+	end
+end
+
+function Overlay:_ClearFocus()
+	local window = self._window
+	if window ~= nil then
+		local current = window._fCur
+		if current ~= nil and table.find(self._items, current) ~= nil then
+			window:_BlurFocus()
+		end
+	end
+	table.clear(self._items)
+end
+
+function Overlay:_RestoreFocus(item)
+	local window = self._window
+	if item ~= nil and self._current == nil and window ~= nil and not window._destroyed and window._open and window:_IsFocusable(item) and table.find(window._fItems, item) ~= nil and window._fCur == nil then
+		window:_SetFocus(item)
+	end
+end
+
+function Overlay:_HandleKey(input)
+	local record = self._current
+	local window = self._window
+	if record == nil or input == nil or window == nil or self._destroyed or #self._items == 0 then
+		return false
+	end
+	local key = input.KeyCode
+	local current = window._fCur
+	local isOverlayItem = current ~= nil and table.find(self._items, current) ~= nil and window:_IsFocusable(current)
+	if isOverlayItem and current.k ~= nil and current.k(key, input) then
+		return true
+	end
+	if key == Enum.KeyCode.Escape then
+		self:Close()
+		return true
+	end
+	if key == Enum.KeyCode.Tab then
+		local available = {}
+		for index = 1, #self._items do
+			local item = self._items[index]
+			if window:_IsFocusable(item) then
+				available[#available + 1] = item
+			end
+		end
+		local count = #available
+		if count == 0 then
+			return false
+		end
+		local position = isOverlayItem and table.find(available, current) or nil
+		local uis = window._uis
+		local reverse = uis ~= nil and (uis:IsKeyDown(Enum.KeyCode.LeftShift) or uis:IsKeyDown(Enum.KeyCode.RightShift))
+		local target
+		if position == nil then
+			target = reverse and count or 1
+		else
+			target = (position - 1 + (reverse and -1 or 1)) % count + 1
+		end
+		window:_SetFocus(available[target])
+		return true
+	end
+	if key == Enum.KeyCode.Return or key == Enum.KeyCode.KeypadEnter or key == Enum.KeyCode.Space then
+		if isOverlayItem then
+			if current.a ~= nil then
+				current.a()
+			end
+			return true
+		end
+		return false
+	end
+	return isOverlayItem
 end
 
 function Overlay:_reposition(record)
@@ -86,6 +180,7 @@ function Overlay:_cleanup(record)
 		return
 	end
 	record.closed = true
+	self:_ClearFocus()
 
 	local connections = record.connections
 	for index = 1, #connections do
@@ -109,6 +204,10 @@ function Overlay:_cleanup(record)
 	if type(onClose) == "function" then
 		Util.safeCall(onClose)
 	end
+
+	local previousFocus = record.prevFocus
+	record.prevFocus = nil
+	self:_RestoreFocus(previousFocus)
 end
 
 function Overlay:Open(opts)
@@ -121,6 +220,7 @@ function Overlay:Open(opts)
 		-- Abort instead of overwriting the newly opened record.
 		return nil
 	end
+	self:_ClearFocus()
 
 	local frame = self._frame
 	local anchor = opts.Anchor
@@ -129,8 +229,9 @@ function Overlay:Open(opts)
 		return nil
 	end
 
+	local previousFocus = nil
 	if self._window ~= nil then
-		self._window:_BlurFocus()
+		previousFocus = self._window._fCur
 	end
 
 	local record = {
@@ -138,6 +239,7 @@ function Overlay:Open(opts)
 		content = content,
 		width = opts.Width,
 		onClose = opts.OnClose,
+		prevFocus = previousFocus,
 		connections = {},
 		scrim = nil,
 		closed = false,
@@ -194,6 +296,9 @@ function Overlay:Open(opts)
 	watch(self._panel, "AbsoluteSize")
 
 	self._current = record
+	if self._window ~= nil then
+		self._window:_BlurFocus()
+	end
 	reposition()
 	task.defer(function()
 		if self._current == record then
@@ -229,6 +334,7 @@ end
 function Overlay:Destroy()
 	self._destroyed = true
 	self:Close()
+	self:_ClearFocus()
 	self._frame = nil
 	self._panel = nil
 	self._scale = nil

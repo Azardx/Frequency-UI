@@ -24,8 +24,13 @@ local VIEWPORT_MARGIN = 32
 local EDGE_MARGIN = 8
 
 local activeWindow = nil
+local windows = {}
+local activationCounter = 0
 
 local function isFocusable(item, root)
+	if item == nil or item.d == true then
+		return false
+	end
 	local node = item.v
 	while node ~= nil do
 		if node.Visible == false then
@@ -37,6 +42,73 @@ local function isFocusable(item, root)
 		node = node.Parent
 	end
 	return false
+end
+
+local function raiseWindow(target)
+	if target == nil then
+		return
+	end
+	if target == activeWindow then
+		if target.Instance ~= nil then
+			target.Instance.DisplayOrder = 99
+		end
+		return
+	end
+	local previous = activeWindow
+	if previous ~= nil and not previous._destroyed then
+		previous:_BlurFocus()
+		if previous.Instance ~= nil then
+			previous.Instance.DisplayOrder = 10
+		end
+	end
+	activeWindow = target
+	activationCounter = activationCounter + 1
+	target._actOrder = activationCounter
+	if target.Instance ~= nil then
+		target.Instance.DisplayOrder = 99
+	end
+end
+
+local function selectFallbackWindow()
+	local best = nil
+	for index = 1, #windows do
+		local candidate = windows[index]
+		if not candidate._destroyed and candidate._open then
+			if best == nil or (candidate._actOrder or 0) > (best._actOrder or 0) then
+				best = candidate
+			end
+		end
+	end
+	activeWindow = best
+	if best ~= nil and best.Instance ~= nil then
+		best.Instance.DisplayOrder = 99
+	end
+end
+
+local function windowAtPosition(position)
+	if position == nil then
+		return nil
+	end
+	local best = nil
+	for index = 1, #windows do
+		local candidate = windows[index]
+		if not candidate._destroyed and candidate._open and candidate.Root ~= nil and candidate.Instance ~= nil and candidate.Root.Visible ~= false then
+			local origin = candidate.Root.AbsolutePosition
+			local size = candidate.Root.AbsoluteSize
+			if position.X >= origin.X and position.X <= origin.X + size.X and position.Y >= origin.Y and position.Y <= origin.Y + size.Y then
+				if best == nil then
+					best = candidate
+				else
+					local order = candidate.Instance.DisplayOrder
+					local bestOrder = best.Instance.DisplayOrder
+					if order > bestOrder or (order == bestOrder and (candidate._actOrder or 0) > (best._actOrder or 0)) then
+						best = candidate
+					end
+				end
+			end
+		end
+	end
+	return best
 end
 
 local function getEnvironment()
@@ -511,12 +583,24 @@ function Window.new(config)
 	window:_Track(closeButton.Activated:Connect(function()
 		window:Close()
 	end))
+	window:_AddFocus(closeButton, function()
+		window:Close()
+	end, nil, true)
 
 	window:_Track(dragArea.InputBegan:Connect(function(input)
 		window:_BeginDrag(input)
 	end))
 
 	window:_Track(uis.InputBegan:Connect(function(input, gameProcessed)
+		if window._destroyed then
+			return
+		end
+		if input ~= nil and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) and not Layer.hasDialog() then
+			local hit = windowAtPosition(input.Position)
+			if hit ~= nil then
+				raiseWindow(hit)
+			end
+		end
 		if gameProcessed then
 			return
 		end
@@ -551,6 +635,7 @@ function Window.new(config)
 	end
 
 	window:_ApplyFit(true)
+	windows[#windows + 1] = window
 	return window
 end
 
@@ -770,7 +855,7 @@ function Window:Open()
 		return
 	end
 	self._open = true
-	activeWindow = self
+	raiseWindow(self)
 	self._closeToken = self._closeToken + 1
 	self:_ApplyFit(false)
 
@@ -814,10 +899,14 @@ function Window:Close()
 		return
 	end
 	self._open = false
-	if activeWindow == self then
-		activeWindow = nil
+	if self.Instance ~= nil then
+		self.Instance.DisplayOrder = 10
 	end
 	self:_BlurFocus()
+	if activeWindow == self then
+		activeWindow = nil
+		selectFallbackWindow()
+	end
 	self._closeToken = self._closeToken + 1
 	self:_EndDrag()
 	KeyCapture.cancelScope(1, self)
@@ -1047,11 +1136,21 @@ function Window:OnDestroy(fn)
 	return self._onDestroy:Connect(fn)
 end
 
-function Window:_AddFocus(visual, activate, key)
-	local item = { v = visual, a = activate, k = key }
+function Window:_AddFocus(visual, activate, key, tail)
+	local item = { v = visual, a = activate, k = key, t = tail == true }
 	local items = self._fItems
 	items[#items + 1] = item
 	return item
+end
+
+function Window:_DisableFocus(item, disabled)
+	if item == nil then
+		return
+	end
+	item.d = disabled == true
+	if item.d and self._fCur == item then
+		self:_BlurFocus()
+	end
 end
 
 function Window:_RemoveFocus(item)
@@ -1097,14 +1196,26 @@ function Window:_ValidateFocus()
 	end
 end
 
+function Window:_IsFocusable(item)
+	return isFocusable(item, self.Root)
+end
+
 function Window:_MoveFocus(direction)
 	local available = {}
+	local tails = {}
 	local items = self._fItems
 	for index = 1, #items do
 		local item = items[index]
 		if isFocusable(item, self.Root) then
-			available[#available + 1] = item
+			if item.t then
+				tails[#tails + 1] = item
+			else
+				available[#available + 1] = item
+			end
 		end
+	end
+	for index = 1, #tails do
+		available[#available + 1] = tails[index]
 	end
 	local count = #available
 	if count == 0 then
@@ -1133,7 +1244,14 @@ function Window:_HandleFocusInput(input)
 	if uis == nil then
 		return
 	end
-	if uis:GetFocusedTextBox() ~= nil or Layer.hasDialog() or (self.Overlay ~= nil and self.Overlay:IsOpen()) then
+	if uis:GetFocusedTextBox() ~= nil or Layer.hasDialog() then
+		self:_BlurFocus()
+		return
+	end
+	if self.Overlay ~= nil and self.Overlay:IsOpen() then
+		if self.Overlay:_HandleKey(input) then
+			return
+		end
 		self:_BlurFocus()
 		return
 	end
@@ -1175,10 +1293,18 @@ function Window:Destroy()
 	end
 	self._destroyed = true
 	self._open = false
-	if activeWindow == self then
-		activeWindow = nil
+	local registryIndex = table.find(windows, self)
+	if registryIndex ~= nil then
+		table.remove(windows, registryIndex)
+	end
+	if self.Instance ~= nil then
+		self.Instance.DisplayOrder = 10
 	end
 	self:_BlurFocus()
+	if activeWindow == self then
+		activeWindow = nil
+		selectFallbackWindow()
+	end
 	self._closeToken = self._closeToken + 1
 	self:_CancelTween()
 	self:_EndDrag()

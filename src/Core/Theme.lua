@@ -129,6 +129,10 @@ function Theme.new(name, accent)
 		TextMuted = textColor,
 		TextMutedTransparency = p.TextMutedTransparency,
 		TextPlaceholder = rgb(p.TextPlaceholder),
+		DisabledText = textColor,
+		DisabledTextTransparency = math.min(1, p.TextMutedTransparency + 0.25),
+		DisabledControlTransparency = math.min(1, p.ControlTransparency + 0.30),
+		DisabledIconTransparency = math.min(1, p.TextSecondaryTransparency + 0.30),
 
 		Success = rgb(status.Success),
 		Warning = rgb(status.Warning),

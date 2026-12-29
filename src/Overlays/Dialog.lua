@@ -240,6 +240,7 @@ function Dialog.show(config, theme, lowPower)
 		for index = 1, #specs do
 			local spec = specs[index]
 			local variant = spec.Variant
+			local buttonDisabled = spec.Disabled == true
 			local background, transparency, textColor, textTransparency
 			if variant == "Accent" then
 				background = theme.Accent
@@ -257,6 +258,11 @@ function Dialog.show(config, theme, lowPower)
 				textColor = theme.TextPrimary
 				textTransparency = theme.TextPrimaryTransparency
 			end
+			if buttonDisabled then
+				transparency = theme.DisabledControlTransparency
+				textColor = theme.DisabledText
+				textTransparency = theme.DisabledTextTransparency
+			end
 
 			local buttonTitle = toText(spec.Title)
 			if buttonTitle == nil then
@@ -269,6 +275,7 @@ function Dialog.show(config, theme, lowPower)
 				BackgroundTransparency = transparency,
 				BorderSizePixel = 0,
 				AutoButtonColor = false,
+				Active = not buttonDisabled,
 				FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Medium),
 				TextSize = theme.TextHeading,
 				TextColor3 = textColor,
@@ -282,7 +289,7 @@ function Dialog.show(config, theme, lowPower)
 			})
 			local callback = spec.Callback
 			button.Activated:Connect(function()
-				if closed then
+				if closed or buttonDisabled then
 					return
 				end
 				close()

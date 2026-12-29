@@ -67,7 +67,7 @@ Documentação em português; os textos internos da interface (placeholders como
 | `window.Sidebar` | Campos `Instance`, `Window`, `SearchContainer`, `SearchBox`, `SearchIcon`, `TabList`, `Results`, `Tabs`; métodos internos `AddTab(tab)`, `SetActive(activeTab)`, `Destroy()` |
 | `window.Config` | `GetFlags()`, `SetFlags(flags)`, `SaveConfig(name, flags)`, `LoadConfig(name)`, `ListConfigs()`, `DeleteConfig(name)`, `Persist()` (`nil` sem `Folder`) |
 | `window.Store` | `Get(flag)`, `Has(flag)`, `Set(flag, value)`, `All()`, `Load(snapshot)`, `OnFlag(flag, fn)`, `OnChanged(fn)`, `Destroy()` |
-| Handle de componente | `Instance`, `Destroy()`, e nos interativos `Get()`, `Set(value)`, `OnChanged(fn)` (`ProgressBar` não tem `OnChanged`) |
+| Handle de componente | `Instance`, `Destroy()`, e nos interativos `Get()`, `Set(value)`, `OnChanged(fn)` (`ProgressBar` não tem `OnChanged`); nos controles com estado `Disabled`: `GetDisabled()`, `SetDisabled(disabled)` |
 | `Notify` / `Dialog` / popover | `Instance`, `Dismiss()` (toast), `Close()` (diálogo/popover) |
 
 ### Regra de callbacks
@@ -245,16 +245,31 @@ Idempotente. Encerra tweens e arrasto, destrói o overlay, todas as abas e seç�
 
 ### Foco e teclado (PC)
 
-Controles com foco por teclado registram-se na ordem de criação da janela. A navegação usa apenas a janela ativa (a última aberta por `Open()`; fechar a janela ativa limpa o foco). A ordem inclui o botão de cada aba na sidebar, o cabeçalho de cada seção e os controles `Button`, `Toggle` e `Slider` visíveis; abas não selecionadas, seções recolhidas, itens invisíveis, removidos ou destruídos ficam fora do ciclo.
+Controles com foco por teclado registram-se na ordem de criação da janela. A navegação usa apenas a janela ativa (veja [Múltiplas janelas](#múltiplas-janelas)). A ordem inclui o botão de cada aba na sidebar, o cabeçalho de cada seção, os controles `Button`, `Toggle`, `Slider`, `Input` e `Keybind` visíveis e, por último, o `CloseButton` da titlebar (item final do ciclo `Tab`). Abas não selecionadas, seções recolhidas, itens invisíveis, removidos, destruídos ou `Disabled` ficam fora do ciclo.
 
-- `Tab` avança para o próximo controle focado; `Tab` com `LeftShift` ou `RightShift` pressionado retrocede. Sem foco atual, `Tab` vai ao primeiro item e `Shift+Tab` ao último; a navegação é circular e lista vazia limpa o foco.
-- `Return`, `KeypadEnter` e `Space` ativam o item focado pelo mesmo caminho do clique (`Activated`), preservando `Callback`, `State:Set`, `OnChanged` e `Util.safeCall`. Em `Slider`, essas três teclas não ativam o controle (no-op seguro: não alteram o valor nem chamam `Callback`).
+- `Tab` avança para o próximo controle focado; `Tab` com `LeftShift` ou `RightShift` pressionado retrocede. Sem foco atual, `Tab` vai ao primeiro item e `Shift+Tab` ao último; a navegação é circular e lista vazia limpa o foco. Itens `Disabled` são pulados; o `CloseButton` é sempre o último item do ciclo normal.
+- `Return`, `KeypadEnter` e `Space` ativam o item focado pelo mesmo caminho do clique (`Activated`), preservando `Callback`, `State:Set`, `OnChanged` e `Util.safeCall`. Em `Slider`, essas três teclas não ativam o controle (no-op seguro: não alteram o valor nem chamam `Callback`). No `CloseButton`, fecham a janela via `window:Close()`.
 - `Slider` focado é operado por teclado: `Left`/`Down` diminuem 1 `Step`; `Right`/`Up` aumentam 1 `Step`; `PageDown`/`PageUp` diminuem/aumentam `10 * Step`; `Home`/`End` vão a `Min`/`Max`. O ajuste passa por `clamp`/`snap` conforme `Min`, `Max` e `Step` e usa o mesmo caminho de estado do arrasto (`State:Set` → `Store`/flag, `OnChanged`, `Callback` quando o valor muda).
+- `Input` focado (o anel aparece na linha) captura o `TextBox` com `Return`, `KeypadEnter` ou `Space`; a confirmação continua acontecendo em `FocusLost` (veja [Input](#input)). Com o `TextBox` focado, a janela ignora as teclas de foco.
+- `Keybind` focado (o anel aparece na linha) inicia a captura da próxima tecla com `Return`, `KeypadEnter` ou `Space`. A captura, o commit e o cancelamento mantêm o anel de foco no item; `Escape` cancela sem alterar, `Backspace`/`Delete` limpam e qualquer outra tecla confirma (veja [Keybind](#keybind)).
 - O foco é desenhado por um único `UIStroke` compartilhado por janela (`Thickness = 2`, cor `theme.FocusRing`), reposicionado entre os controles sem alterar layout.
 - Conflitos: `ToggleKey` tem precedência sobre o foco (se a tecla for o `ToggleKey` da janela, executa `Toggle()` e não navega/ativa/ajusta); `KeyCapture` ativo/consumido suprime a entrada do foco (Tab, Enter/Espaço, teclado do Slider e Escape); `ToggleKey` e `KeyCapture` seguem os guards globais existentes. Com `UserInputService:GetFocusedTextBox() ~= nil`, `Layer.hasDialog()` verdadeiro ou `window.Overlay:IsOpen()` verdadeiro, o foco é limpo e a entrada é ignorada sem navegar/ativar/ajustar.
 - `Escape` limpa o foco (desliga o anel) da janela ativa sem fechar a janela. `ToggleKey` mantém a precedência (se Escape for o `ToggleKey` da janela, executa `Toggle()`); `KeyCapture` ativo/consumido suprime a entrada; com `TextBox` focado, `Layer.hasDialog()` ou `window.Overlay:IsOpen()`, o foco é limpo e a entrada é ignorada, então Escape continua com Layer/Search/KeyCapture.
-- `Window:SelectTab()` valida o foco (um controle da aba anterior, agora oculto, perde o foco; o botão da aba na sidebar permanece se visível). `Section:SetOpen(false)` valida o foco após esconder o Body. `Close()` e `Destroy()` limpam o foco; `Destroy` de um controle remove seu registro e limpa o foco se era o atual. `Overlay:Open()` limpa o foco antes de abrir o popover.
-- Fora do ciclo: `CloseButton`, `OpenButton`, `Dropdown`, `ColorPicker`, resultados de busca, botões de `Dialog`, `Notify`, `Input` e `Keybind`. Não há restauração automática de foco entre múltiplas janelas nem foco por clique; gamepad/console/D-pad não são suportados.
+- `Window:SelectTab()` valida o foco (um controle da aba anterior, agora oculto, perde o foco; o botão da aba na sidebar permanece se visível). `Section:SetOpen(false)` valida o foco após esconder o Body. `Close()` e `Destroy()` limpam o foco; `Destroy` de um controle remove seu registro e limpa o foco se era o atual. `Overlay:Open()` guarda o foco da janela e usa o escopo de foco próprio do overlay (veja [Overlay](#overlay-windowoverlay)).
+- `SetDisabled(true)` em um controle remove seu item do ciclo `Tab` (quando existe item de foco) e limpa o foco se ele era o atual; `SetDisabled(false)` o devolve ao ciclo.
+- Fora do ciclo: `Dropdown` e `ColorPicker` (previstos para a Fase 2), resultados de busca, botões de `Dialog` (Fase 2), `Notify` (transitório) e `OpenButton` (usa `ToggleKey`). Não há restauração automática de foco de controle ao ativar outra janela por clique/toque; gamepad/console/D-pad não são suportados.
+
+### Múltiplas janelas
+
+O registro de janelas criadas por `Frequency:CreateWindow` é interno e alimenta `Frequency.windows`. Quando há várias janelas abertas:
+
+- A janela **ativa** fica com `Instance.DisplayOrder = 99`; as demais ficam em `10`. `window:Open()` ativa a janela e desativa a anterior.
+- Trocar a janela ativa chama `_BlurFocus()` na anterior (o anel de foco some e o foco de controle é limpo) e **não** move o foco de controle para a janela clicada.
+- Um pressionamento de ponteiro (`MouseButton1` ou `Touch`, inclusive com `gameProcessed == true`) sobre a janela aberta mais ao topo sob o ponteiro ativa essa janela, considerando a posição do input contra `Root.AbsolutePosition`/`Root.AbsoluteSize` e a ordem (`DisplayOrder` e ordem de ativação) entre janelas sobrepostas. O clique/toque é apenas de ativação: não é consumido e não altera o foco de controle. Com `Layer.hasDialog()` verdadeiro (diálogo aberto), a ativação por ponteiro é ignorada.
+- `Close()` de uma janela inativa não altera a janela ativa nem seu `DisplayOrder`. `Close()` da janela ativa promove a janela aberta mais recentemente ativada (maior ordem de ativação) para ativa e `DisplayOrder = 99`, ou deixa nenhuma ativa se não restar outra aberta.
+- `Destroy()` segue a mesma promoção da janela ativa, remove a janela do registro e a deixa com `DisplayOrder = 10`; destruir uma janela inativa não altera a ativa.
+- O `ToggleKey` continua funcionando com qualquer janela ativa (cada janela ouve a própria tecla) e a supressão global por `KeyCapture` é preservada. As teclas de foco só são tratadas pela janela ativa.
+- `Notify` e `Dialog` permanecem na camada global de overlays (`Layer`, `DisplayOrder = 100`), acima das janelas ativas (99) e inativas (10).
 
 ### Abas
 
@@ -516,6 +531,8 @@ window.Sidebar.SearchBox.Text = "ESP" -- a busca reage à mudança de Text
 
 Todos os componentes são criados pelos construtores da `Section` e retornam um handle com `Instance` (o Frame raiz do componente; `Row` nos controles de linha) e `Destroy()`. Os interativos também têm `Get()`, `Set(value)` e `OnChanged(fn)` — todos aceitam **ponto ou dois-pontos** (`handle.Set(v)` / `handle:Set(v)`). `Title`, `Desc` e `Flag` são opcionais salvo indicação; `Desc` define a altura da linha (56 px com descrição, 44 px sem).
 
+Controles com estado `Disabled` (Button, Toggle, Slider, Input, Keybind, Dropdown e ColorPicker) aceitam `Disabled = true` (booleano estrito; padrão `false`) na configuração e expõem `GetDisabled()`/`SetDisabled(disabled)` no handle (aceitam ponto ou dois-pontos; depois de `Destroy()`, `GetDisabled()` retorna `false` e `SetDisabled` é no-op). Enquanto disabled, o controle bloqueia toda interação do usuário — ponteiro, toque, arrasto, teclado e animações de hover/press —, sai do ciclo de foco por teclado (perdendo o foco se estava focado) e aplica o visual muted com os tokens `Disabled*` (título/descrição da Row, fundo do controle, texto e ícones). `SetDisabled(true)` também fecha popover/arrasto/captura ativos (no Input, libera o TextBox via `pcall`; o `FocusLost` existente confirma o texto pendente uma única vez). `Get`, `Set`, `OnChanged` e `Refresh` programáticos continuam funcionando com o controle disabled, atualizando estado e UI sem disparar `Callback` extras; `SetDisabled(false)` restaura visual e interação preservando o estado. Limitações específicas de cada controle estão nas seções abaixo.
+
 Nos exemplos de componentes abaixo, `section` é uma `Section` criada como no fluxo [Window → Tab → Section](#window).
 
 ### Button
@@ -528,8 +545,11 @@ Linha inteira clicável (`Row` + overlay transparente). A superfície reage a ho
 | `Desc` | string? | `nil` | Descrição secundária. |
 | `Variant` | `"Default"` \| `"Accent"` \| `"Danger"` | `"Default"` | `Default`: superfície com hover e pressed. `Accent`: preenchimento `Accent`, texto `OnAccent`, sem hover; pressed mantém transparência 0 e troca o fundo para `AccentPressed`. `Danger`: título em `Error` e barra de acento em `ErrorFill`, superfície com hover e pressed. |
 | `Callback` | function? | `nil` | `Callback()` sem argumentos, chamado a cada clique. |
+| `Disabled` | boolean | `false` | Estado inicial desabilitado (booleano estrito; só `true` desabilita). |
 
-Handle: `Instance`, `Destroy()`. Não tem `Get`, `Set`, `OnChanged` nem `Flag`.
+Handle: `Instance`, `Destroy()`, `GetDisabled()`, `SetDisabled(disabled)`. Não tem `Get`, `Set`, `OnChanged` nem `Flag`.
+
+Disabled: bloqueia clique, hover/press, foco e ativação por teclado (o `Callback` não é chamado); `SetDisabled(false)` restaura o visual da variante e a interação. Não há estado programático para atualizar.
 
 Pressed (mouse esquerdo ou toque) tem prioridade sobre hover. Em `Default`/`Danger` o fundo usa `ControlPressedTransparency`; em `Accent` o fundo troca para `AccentPressed` com `BackgroundTransparency = 0`, preservando o contraste de `OnAccent` (veja [Temas e tokens](#temas-e-tokens)). Ao soltar, a superfície volta ao hover se o ponteiro ainda estiver sobre o botão, ou ao estado normal (em `Accent`, `Accent`); sair durante o pressionamento limpa ambos. As transições usam `MotionFast` (imediatas em `LowPower`). `Destroy()` cancela qualquer pressed pendente.
 
@@ -553,6 +573,7 @@ Linha inteira clicável; o fundo da linha tem hover (`ControlHoverTransparency`)
 | `Default` | boolean | `false` | Valor inicial quando a flag ainda não existe. |
 | `Flag` | string? | `nil` | Flag no store. |
 | `Callback` | function? | `nil` | `Callback(value: boolean)` na interação do usuário quando o valor mudou. |
+| `Disabled` | boolean | `false` | Estado inicial desabilitado (booleano estrito; só `true` desabilita). |
 
 Handle:
 
@@ -561,9 +582,13 @@ Handle:
 | `Get()` | boolean | Valor atual (`not not` do estado). |
 | `Set(value)` | — | `state:Set(not not value)`; não chama `Callback`. Aceita ponto ou dois-pontos. |
 | `OnChanged(fn)` | Connection | `fn(value, oldValue)`; dispara em qualquer mudança real (inclusive `Set`/`SetFlag`/`LoadConfig`). Aceita ponto ou dois-pontos. |
+| `GetDisabled()` | boolean | Estado disabled atual (`false` depois de `Destroy()`). Aceita ponto ou dois-pontos. |
+| `SetDisabled(disabled)` | — | Liga/desliga o estado disabled; `SetDisabled(true)` bloqueia interação e remove o foco, `SetDisabled(false)` restaura visual e interação. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Desconecta tudo e destrói a linha. |
 
 Pressed (mouse esquerdo ou toque) tem prioridade sobre hover; ao soltar, o fundo volta ao hover se o ponteiro permanecer sobre a linha, ou ao normal; sair durante o pressionamento limpa ambos. As transições de superfície usam `MotionFast` (imediatas em `LowPower`) e não alteram o estado, o knob, o trilho nem o `Callback`. `Destroy()` cancela qualquer pressed pendente.
+
+Disabled: bloqueia clique/toque, hover/press, teclado e foco (o item sai do ciclo Tab e perde o foco se estava focado). `Set(true)`/`Set(false)` e `OnChanged` continuam funcionando programaticamente com o visual muted (trilho/knob com tokens `Disabled*`); somente a interação do usuário chama `Callback`.
 
 ```lua
 local toggle = section:Toggle({
@@ -591,6 +616,7 @@ Trilho arrastável (140 px) com preenchimento e knob em `Accent` e rótulo de va
 | `Suffix` | string | `""` | Texto colado ao valor exibido (ex.: `"m"`, `"%"`). Convertido com `tostring`. |
 | `Flag` | string? | `nil` | Flag no store. |
 | `Callback` | function? | `nil` | `Callback(value: number)` a cada mudança de valor durante o arrasto ou operação por teclado do usuário. |
+| `Disabled` | boolean | `false` | Estado inicial desabilitado (booleano estrito; só `true` desabilita). |
 
 O rótulo usa `formatNumber`: até 3 casas decimais, sem zeros à direita (`200` → `200`, `12.5` → `12.5`).
 
@@ -603,7 +629,11 @@ Handle:
 | `Get()` | number | Valor atual (se o estado não for número finito, retorna o `Default` ajustado). |
 | `Set(value)` | — | Ignora não finitos; aplica `clamp` e `snap` ao passo. Não chama `Callback`. Aceita ponto ou dois-pontos. |
 | `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
+| `GetDisabled()` | boolean | Estado disabled atual (`false` depois de `Destroy()`). Aceita ponto ou dois-pontos. |
+| `SetDisabled(disabled)` | — | Liga/desliga o estado disabled; `SetDisabled(true)` cancela arrasto e remove o foco. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Encerra arrasto, desconecta tudo e destrói a linha. |
+
+Disabled: bloqueia ponteiro/toque, arrasto, teclado e foco; `SetDisabled(true)` cancela um arrasto ativo. `Set(value)` e `OnChanged` programáticos continuam atualizando preenchimento, knob e rótulo com o visual muted, sem chamar `Callback`.
 
 ```lua
 local slider = section:Slider({
@@ -632,6 +662,7 @@ Botão de controle arredondado (raio 8, `RadiusSmall`) de 170×28 que abre uma l
 | `Multi` | boolean | `false` | `true` = múltipla seleção (lista permanece aberta; rótulo mostra `"N selected"`). |
 | `Flag` | string? | `nil` | Flag no store (string/valor no único; array no multi). |
 | `Callback` | function? | `nil` | `Callback(value)` na interação do usuário quando a seleção mudou: único recebe o valor; multi recebe uma cópia do array. |
+| `Disabled` | boolean | `false` | Estado inicial desabilitado (booleano estrito; só `true` desabilita). |
 
 Comportamento: único selecionado mostra o `Title` do item (ou `"Select…"` quando `nil` ou quando o valor no store não existe em `Values`); multi mostra `"N selected"` ou `"Select…"`. Com `Values` vazio o botão não abre popover. A lista tem largura 170 e altura máxima 200 (linhas de 34 px, ou 46 px com `Desc`/`Icon`); o item selecionado exibe o ícone `check` em `Accent`. Selecionar no modo único fecha o popover; no multi ele permanece aberto. O popover fecha em clique fora, troca de aba, colapso de seção, fechamento da janela e `Destroy`.
 
@@ -644,7 +675,11 @@ Handle:
 | `Select(value)` | — | Mesma função de `Set`. |
 | `Refresh(values)` | — | Substitui `Values` (mesmas regras de normalização), fecha o popover e renormaliza a seleção atual (único: se o valor sumiu, escolhe o primeiro item ou `nil`; multi: mantém a interseção válida). Não chama `Callback`. |
 | `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
+| `GetDisabled()` | boolean | Estado disabled atual (`false` depois de `Destroy()`). Aceita ponto ou dois-pontos. |
+| `SetDisabled(disabled)` | - | Liga/desliga o estado disabled; `SetDisabled(true)` fecha o popover e bloqueia interação/foco. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Fecha o popover e destrói a linha. |
+
+Disabled: bloqueia clique/toque, hover, teclado e foco; `SetDisabled(true)` fecha o popover. `Set`, `Select`, `Refresh` e `OnChanged` programáticos continuam funcionando com o visual muted, sem chamar `Callback`. Dropdown ainda não participa do foco por teclado (Fase 2).
 
 ```lua
 local dropdown = section:Dropdown({
@@ -668,6 +703,7 @@ Campo de texto de uma linha (`TextBox` 170×28) que confirma o valor em `FocusLo
 | `Placeholder` | string | `""` | Placeholder exibido quando vazio, renderizado com `TextPlaceholder`. |
 | `Flag` | string? | `nil` | Flag no store (string). |
 | `Callback` | function? | `nil` | `Callback(text: string)` ao perder o foco, somente se o texto mudou. |
+| `Disabled` | boolean | `false` | Estado inicial desabilitado (booleano estrito; só `true` desabilita). |
 
 Handle:
 
@@ -676,7 +712,11 @@ Handle:
 | `Get()` | string | Texto atual. |
 | `Set(value)` | — | `state:Set(tostring(value or ""))`; não chama `Callback`. Aceita ponto ou dois-pontos. |
 | `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
+| `GetDisabled()` | boolean | Estado disabled atual (`false` depois de `Destroy()`). Aceita ponto ou dois-pontos. |
+| `SetDisabled(disabled)` | - | Liga/desliga o estado disabled; `SetDisabled(true)` libera o TextBox focado via `pcall` (o `FocusLost` confirma o texto pendente uma única vez) e bloqueia clique/captura por teclado. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Desconecta e destrói. |
+
+Foco por teclado (PC): o item fica registrado no `row.Root`; com o item focado, `Return`, `KeypadEnter` ou `Space` chamam `CaptureFocus()` no TextBox (somente se não destruído e não disabled). Com o TextBox focado, o controlador da janela continua ignorando as teclas. O `FocusLost` existente confirma o texto pendente uma única vez. Disabled: `TextEditable = false` e `Active = false`, bloqueia clique e teclado; `SetDisabled(false)` restaura ambos. `Set`/`OnChanged` programáticos continuam atualizando o texto com o visual muted, sem chamar `Callback`.
 
 ```lua
 local input = section:Input({
@@ -699,10 +739,13 @@ Botão de controle arredondado (raio 8, `RadiusSmall`) de 110×28 que captura a 
 | `Default` | Enum.KeyCode \| string? | `nil` | Valor inicial; convertido para o nome da tecla (`"E"`, `"LeftShift"`…). `nil` = `"None"`. |
 | `Flag` | string? | `nil` | Flag no store (string ou `nil`). |
 | `Callback` | function? | `nil` | `Callback(name: string | nil)` quando a tecla muda por interação do usuário. |
+| `Disabled` | boolean | `false` | Estado inicial desabilitado (booleano estrito; só `true` desabilita). |
 
-Interação: clicar no botão inicia a captura (`"Press a key…"`, stroke em `Accent`) e marca `window.CapturingKey = true` (a tecla de toggle da janela é ignorada). `Esc` cancela sem alterar e **não** fecha diálogos abertos nesse instante; `Backspace`/`Delete` limpam para `nil` (confirma se mudou); qualquer outra tecla confirma `KeyCode.Name`. Sem captura, exibe o nome da tecla ou `"None"`. Limpar a tecla grava um marcador `Nil` no snapshot persistido; `LoadConfig`/recarregamento mantêm o Keybind em `nil` (`"None"`) em vez de restaurar o `Default`.
+Interação: clicar no botão inicia a captura (`"Press a key…"`, stroke em `Accent`) e marca `window.CapturingKey = true` (a tecla de toggle da janela é ignorada). `Esc` cancela sem alterar e **não** fecha diálogos abertos nesse instante; `Backspace`/`Delete` limpam para `nil` (confirma se mudou); qualquer outra tecla confirma `KeyCode.Name`. Sem captura, exibe o nome da tecla ou `"None"`. Limpar a tecla grava um marcador `Nil` no snapshot persistido; `LoadConfig`/recarregamento mantêm o Keybind em `nil` (`"None"`) em vez de restaurar o `Default`. Com foco por teclado (PC) no `row.Root`, `Return`/`KeypadEnter`/`Space` iniciam a captura; após commit, cancelamento ou limpeza, o anel de foco permanece no item (sem blur manual).
 
 Cancelamento e captura única: fechar a janela, trocar de aba, recolher a seção do Keybind ou destruir o elemento/janela cancela a captura sem alterar o valor nem chamar `Callback`. Existe no máximo uma captura ativa no cliente; iniciar a captura em outro Keybind cancela a anterior (sem `Callback`) e transfere `window.CapturingKey` para a janela dona. Enquanto há captura ativa, a tecla de toggle de nenhuma janela alterna; o evento de tecla que encerra a captura também é suprimido para todas as janelas, e eventos posteriores voltam ao comportamento normal.
+
+Disabled: bloqueia clique/toque e foco por teclado; `SetDisabled(true)` durante a captura cancela via `KeyCapture` sem commitar a tecla e impede nova captura. `Set`/`OnChanged` programáticos continuam atualizando o botão com o visual muted, sem chamar `Callback`.
 
 Handle:
 
@@ -711,6 +754,8 @@ Handle:
 | `Get()` | string? | Nome da tecla ou `nil`. |
 | `Set(value)` | — | Aceita nome de tecla (string) ou `Enum.KeyCode`; `nil` limpa. Não chama `Callback`. Aceita ponto ou dois-pontos. |
 | `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
+| `GetDisabled()` | boolean | Estado disabled atual (`false` depois de `Destroy()`). Aceita ponto ou dois-pontos. |
+| `SetDisabled(disabled)` | - | Liga/desliga o estado disabled; `SetDisabled(true)` cancela a captura ativa via `KeyCapture` sem commitar tecla e bloqueia nova captura. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Cancela captura, libera `window.CapturingKey` e destrói. |
 
 ```lua
@@ -733,6 +778,7 @@ Amostra de cor 28×28 que abre um popover com quadrado SV 220×130, faixa de mat
 | `Default` | Color3 | branco | Cor inicial. Se não for `Color3`, usa `Color3.fromRGB(255, 255, 255)`. |
 | `Flag` | string? | `nil` | Flag no store (`Color3`). |
 | `Callback` | function? | `nil` | `Callback(color: Color3)` quando a cor muda por interação do usuário (arrastar SV/matiz, ou confirmar hex). |
+| `Disabled` | boolean | `false` | Estado inicial desabilitado (booleano estrito; só `true` desabilita). |
 
 Interação: arrastar no quadrado SV ou na faixa de matiz atualiza a cor continuamente e chama `Callback` a cada mudança real. O campo hex (`#RRGGBB`, aceita com ou sem `#`, maiúsculas ou minúsculas) confirma em `FocusLost`; hex inválido reverte para a cor atual. Gravação por matiz (HSV) pode gerar `Color3` com pequenas diferenças de ponto flutuante. O popover fecha em clique fora, troca de aba, colapso de seção, fechamento da janela e `Destroy`.
 
@@ -743,7 +789,11 @@ Handle:
 | `Get()` | Color3 | Cor atual (ou `Default` se o estado não for `Color3`). |
 | `Set(color)` | — | Ignora valores que não sejam `Color3`; não chama `Callback`. Aceita ponto ou dois-pontos. |
 | `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
+| `GetDisabled()` | boolean | Estado disabled atual (`false` depois de `Destroy()`). Aceita ponto ou dois-pontos. |
+| `SetDisabled(disabled)` | - | Liga/desliga o estado disabled; `SetDisabled(true)` fecha o popover e bloqueia interação/foco. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Fecha o popover e destrói a linha. |
+
+Disabled: bloqueia ponteiro/toque, arrasto, hex e foco; `SetDisabled(true)` fecha o popover; `Set`/`OnChanged` programáticos atualizam a amostra com visual muted, sem chamar `Callback`. ColorPicker ainda não participa do foco por teclado (Fase 2).
 
 ```lua
 local picker = section:ColorPicker({
@@ -883,7 +933,7 @@ local dialog = Frequency:Dialog({
 | `Content` | string? | `nil` | Texto secundário (13 Regular). String vazia é omitida. |
 | `Icon` | string? | `nil` | Ícone opcional ao lado do título; não resolvido → sem ícone. |
 | `Dismissible` | boolean | `true` | `false` impede fechar por clique no scrim e por `Esc`. |
-| `Buttons` | array | `{}` | Lista de `{ Title = string?, Variant = "Accent" \| "Danger" \| "Ghost", Callback = function? }`. Itens que não sejam tabela são ignorados. Variante diferente de `"Accent"`/`"Danger"` usa o estilo padrão (`Ghost`, fundo `Control`). |
+| `Buttons` | array | `{}` | Lista de `{ Title = string?, Variant = "Accent" \| "Danger" \| "Ghost", Disabled = boolean?, Callback = function? }`. Itens que não sejam tabela são ignorados. Variante diferente de `"Accent"`/`"Danger"` usa o estilo padrão (`Ghost`, fundo `Control`). `Disabled = true` (booleano estrito) mantém a cor de fundo da variante, mas aplica `DisabledControlTransparency` ao fundo e `DisabledText`/`DisabledTextTransparency` ao texto; o botão fica com `Active = false`. |
 
 Handle:
 
@@ -898,7 +948,7 @@ Comportamento:
 - Card de 380 px com raio 16, fundo `Popover`; scrim preto com transparência 0.45 cobrindo a tela.
 - Clique no scrim fecha se `Dismissible ~= false`.
 - `Esc` fecha o diálogo **do topo** da pilha (via `Layer`), se não for `Dismissible == false`; é ignorado enquanto um Keybind está capturando a próxima tecla ou quando um `TextBox` está focado. Diálogos empilham com `ZIndex` crescente.
-- Clicar em um botão fecha o diálogo **antes** de chamar `spec.Callback()` (sem argumentos, protegido por `safeCall`).
+- Clicar em um botão fecha o diálogo **antes** de chamar `spec.Callback()` (sem argumentos, protegido por `safeCall`). Botões com `Disabled = true` bloqueiam clique/toque, não fecham o diálogo, não chamam `Callback` e ficam fora do foco por teclado (foco de `Dialog` ainda não existe; previsto para a Fase 2).
 - Cores e fonte vêm de `Frequency.theme` (ou `Carbon` se nenhuma janela existir); `Frequency.lowPower` desliga a animação de entrada.
 - `Frequency:Destroy()` fecha todos os diálogos abertos (via `Layer.destroy()`).
 
@@ -932,7 +982,8 @@ Comportamento:
 - Fecha por: clique fora (scrim), `window:Close()`, `window:SelectTab(...)`, colapso de seção, `window:Destroy()`, `Overlay:Destroy()` e `handle.Close()`. Abrir outro popover fecha o anterior (disparando o `OnClose` do anterior).
 - `OnClose` é chamado depois da limpeza; quem abriu o popover é responsável por destruir o `Content` (Dropdown e ColorPicker fazem isso no próprio `OnClose`).
 - Abrir um popover fecha o anterior antes de validar o novo; se a validação falhar, retorna `nil`.
-- `Overlay:Open()` limpa o foco da janela antes de abrir o popover; enquanto `IsOpen()` for verdadeiro, a navegação/ativação por teclado do foco é suspensa e limpa. Controles internos de popovers (Dropdown/ColorPicker) continuam fora do foco por teclado.
+- Foco com escopo próprio: o Overlay mantém uma lista interna de itens de foco (`_AddFocus(visual, activate, key)`, `_RemoveFocus(item)` e `_ClearFocus()`, no formato `{ v, a, k }`; não é API pública). `Overlay:Open()` guarda o item de foco atual da janela (`prevFocus`) **antes** de chamar `window:_BlurFocus()` e zera a lista de foco do overlay anterior. Enquanto `IsOpen()` for verdadeiro, `_HandleFocusInput` delega a `Overlay:_HandleKey(input)`: o handler `k(key, input)` do item focado do overlay roda primeiro; `Tab`/`Shift+Tab` ciclam os itens focáveis do overlay; `Return`/`KeypadEnter`/`Espaço` ativam o item focado; `Esc` fecha o overlay. Se o overlay aberto não tiver itens de foco, mantém o comportamento antigo (limpa o foco da janela e retorna).
+- `Overlay:Close()`/limpeza: antes de destruir o conteúdo, se o foco atual pertence à lista do overlay, chama `window:_BlurFocus()` e limpa a lista; após o cleanup/`OnClose`, restaura `prevFocus` somente se a janela continua aberta/não destruída, o item ainda está em `_fItems`, não está disabled e é focável, e `window._fCur == nil` (nunca rouba foco). Dropdown e ColorPicker ainda não registram itens de foco no overlay (Fase 2); controles internos de popovers continuam fora do foco por teclado.
 
 ---
 
@@ -997,13 +1048,16 @@ Temas disponíveis: **`Carbon`** (escuro, padrão) e **`Snow`** (claro). O tema 
 | `TextPrimary` / `TextPrimaryTransparency` | `#FFFFFF` / 0 | `#0B0C0E` / 0 |
 | `TextSecondary` / `TextSecondaryTransparency` | `#FFFFFF` / 0.32 | `#0B0C0E` / 0.28 |
 | `TextMuted` / `TextMutedTransparency` | `#FFFFFF` / 0.40 | `#0B0C0E` / 0.36 |
+| `DisabledText` / `DisabledTextTransparency` | `#FFFFFF` / 0.65 | `#0B0C0E` / 0.61 |
+| `DisabledControlTransparency` | 1 | 1 |
+| `DisabledIconTransparency` | 0.62 | 0.58 |
 | `TextPlaceholder` | `#B8BCC4` | `#4A4F57` |
 | `Success` / `Warning` / `Error` / `Info` | `#30D158` / `#FFD60A` / `#FF9E96` / `#6CB8FF` | `#0A5E27` / `#6B4A00` / `#A31B16` / `#0B4A91` |
 | `FocusRing` | `Info` (`#6CB8FF`) | `Info` (`#0B4A91`) |
 | `ErrorFill` / `OnError` | `#FF5A50` / `#0B0C0E` | `#C62828` / `#FFFFFF` |
 | `ScrimColor` / `ScrimTransparency` | `#000000` / 0.45 | `#000000` / 0.45 |
 
-`TextSecondary` e `TextMuted` compartilham a mesma cor base de `TextPrimary`, diferenciando-se pela transparência. `TextPlaceholder` é uma cor opaca dedicada, distinta de `TextPrimary`/`TextSecondary`, usada nos placeholders de `Input`, `ColorPicker` e da busca da `Sidebar`. `Success`/`Warning`/`Error`/`Info` são cores de foreground (texto/ícone); `ErrorFill` é preenchimento de ações/barras de perigo e `OnError` é o conteúdo sobre `ErrorFill`. `ControlPressedTransparency` é o estado pressionado de `Button` `Default`/`Danger` e `Toggle`, mais opaco que hover e normal; `AccentPressed` é o fundo opaco do pressed do `Button` `Accent` (derivado de `Accent` e `OnAccent`, sem usar `ControlPressedTransparency`). `FocusRing` é um token aditivo derivado de `status.Info` (mesma cor de `Info`) e usado pelo anel `UIStroke` compartilhado da janela para indicar o foco de teclado (PC).
+`TextSecondary` e `TextMuted` compartilham a mesma cor base de `TextPrimary`, diferenciando-se pela transparência. `TextPlaceholder` é uma cor opaca dedicada, distinta de `TextPrimary`/`TextSecondary`, usada nos placeholders de `Input`, `ColorPicker` e da busca da `Sidebar`. `Success`/`Warning`/`Error`/`Info` são cores de foreground (texto/ícone); `ErrorFill` é preenchimento de ações/barras de perigo e `OnError` é o conteúdo sobre `ErrorFill`. `ControlPressedTransparency` é o estado pressionado de `Button` `Default`/`Danger` e `Toggle`, mais opaco que hover e normal; `AccentPressed` é o fundo opaco do pressed do `Button` `Accent` (derivado de `Accent` e `OnAccent`, sem usar `ControlPressedTransparency`). `FocusRing` é um token aditivo derivado de `status.Info` (mesma cor de `Info`) e usado pelo anel `UIStroke` compartilhado da janela para indicar o foco de teclado (PC). Os tokens `Disabled*` são aditivos e derivados sem alterar os tokens existentes: `DisabledText` usa a mesma cor de `TextMuted`; `DisabledTextTransparency = min(1, TextMutedTransparency + 0.25)`; `DisabledControlTransparency = min(1, ControlTransparency + 0.30)`; `DisabledIconTransparency = min(1, TextSecondaryTransparency + 0.30)`. Eles são aplicados ao título/descrição da Row, ao fundo/texto/ícones de controles desabilitados e aos botões desabilitados de `Dialog`.
 
 O contraste é avaliado na composição alfa real: `Window` sobre backdrops `#000000`, `#808080` e `#FFFFFF`, e `Surface`/`Control` (incluindo hover e pressed)/`Popover` sobre `Window`. `TextPrimary`, `TextSecondary`, `TextMuted`, `TextPlaceholder` e os foregrounds de status `Success`/`Warning`/`Error`/`Info` mantêm `>= 4.5:1` em ambos os temas; preenchimentos/gráficos de status como `ErrorFill` mantêm `>= 3:1` contra as superfícies; `OnError` sobre `ErrorFill` e `OnAccent` sobre `Accent`/`AccentPressed` mantêm `>= 4.5:1`. `FocusRing` mantém >= 3:1 contra Window, Surface, Control, ControlHover, ControlPressed e Popover nos dois temas e nos três backdrops de teste.
 

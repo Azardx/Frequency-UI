@@ -53,6 +53,7 @@ local ColorPicker = function(ctx, config)
 	config = config or {}
 	local theme = ctx.Theme
 	local callback = config.Callback
+	local disabled = config.Disabled == true
 
 	local defaultColor = config.Default
 	if typeof(defaultColor) ~= "Color3" then
@@ -153,7 +154,7 @@ local ColorPicker = function(ctx, config)
 	end
 
 	local function commitHsv()
-		if destroyed then
+		if destroyed or disabled then
 			return
 		end
 		local color = Color3.fromHSV(h, s, v)
@@ -201,7 +202,7 @@ local ColorPicker = function(ctx, config)
 	end
 
 	local function startDrag(record, kind, input)
-		if destroyed or record == nil or record.Released then
+		if destroyed or disabled or record == nil or record.Released then
 			return
 		end
 		local inputType = input.UserInputType
@@ -261,7 +262,7 @@ local ColorPicker = function(ctx, config)
 	end
 
 	local function commitHex(record)
-		if destroyed or record == nil or record.Released then
+		if destroyed or disabled or record == nil or record.Released then
 			return
 		end
 		local box = record.HexBox
@@ -571,7 +572,7 @@ local ColorPicker = function(ctx, config)
 	end
 
 	local function openPopover()
-		if destroyed then
+		if destroyed or disabled then
 			return
 		end
 		local overlay = ctx.Window ~= nil and ctx.Window.Overlay or nil
@@ -599,7 +600,7 @@ local ColorPicker = function(ctx, config)
 	end
 
 	local function onButtonActivated()
-		if destroyed then
+		if destroyed or disabled then
 			return
 		end
 		if popover ~= nil then
@@ -619,9 +620,10 @@ local ColorPicker = function(ctx, config)
 		Name = "ColorSwatch",
 		Size = UDim2.fromOffset(SWATCH_SIZE, SWATCH_SIZE),
 		BackgroundColor3 = initialColor,
-		BackgroundTransparency = 0,
+		BackgroundTransparency = disabled and theme.DisabledControlTransparency or 0,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
+		Active = not disabled,
 		Text = "",
 		Parent = row.Control,
 	}, {
@@ -634,6 +636,9 @@ local ColorPicker = function(ctx, config)
 			Thickness = 1,
 		}),
 	})
+	if disabled then
+		row.SetDisabled(true)
+	end
 	buttonConnection = button.Activated:Connect(onButtonActivated)
 
 	stateConnection = state:OnChanged(function(value)
@@ -664,6 +669,26 @@ local ColorPicker = function(ctx, config)
 			return
 		end
 		state:Set(color)
+	end
+
+	handle.GetDisabled = function()
+		if destroyed then
+			return false
+		end
+		return disabled
+	end
+
+	handle.SetDisabled = function(value)
+		if destroyed then
+			return
+		end
+		disabled = value == true
+		row.SetDisabled(disabled)
+		button.Active = not disabled
+		button.BackgroundTransparency = disabled and theme.DisabledControlTransparency or 0
+		if disabled then
+			closePopover()
+		end
 	end
 
 	handle.OnChanged = function(fn)

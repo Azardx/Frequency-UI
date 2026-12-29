@@ -23,11 +23,15 @@ end
 function Slider(ctx, config)
 	config = config or {}
 	local theme = ctx.Theme
+	local disabled = config.Disabled == true
 	local row = Row.new(ctx, {
 		Title = config.Title,
 		Desc = config.Desc,
 		ReserveWidth = CONTROL_WIDTH,
 	})
+	if disabled then
+		row.SetDisabled(true)
+	end
 
 	local minValue = isFiniteNumber(config.Min) and config.Min or 0
 	local maxValue = isFiniteNumber(config.Max) and config.Max or 100
@@ -97,6 +101,7 @@ function Slider(ctx, config)
 		BorderSizePixel = 0,
 		Text = "",
 		AutoButtonColor = false,
+		Active = not disabled,
 		ZIndex = 5,
 	})
 
@@ -177,6 +182,25 @@ function Slider(ctx, config)
 		fill.Size = UDim2.fromOffset(width, TRACK_HEIGHT)
 		knob.Position = UDim2.fromOffset(width - KNOB_HALF, KNOB_Y)
 		label.Text = Util.formatNumber(value) .. suffix
+		if disabled then
+			fill.BackgroundColor3 = theme.DisabledText
+			fill.BackgroundTransparency = theme.DisabledIconTransparency
+			knob.BackgroundColor3 = theme.DisabledText
+			knob.BackgroundTransparency = theme.DisabledTextTransparency
+			track.BackgroundColor3 = theme.TrackColor
+			track.BackgroundTransparency = theme.DisabledControlTransparency
+			label.TextColor3 = theme.DisabledText
+			label.TextTransparency = theme.DisabledTextTransparency
+		else
+			fill.BackgroundColor3 = theme.Accent
+			fill.BackgroundTransparency = 0
+			knob.BackgroundColor3 = theme.Accent
+			knob.BackgroundTransparency = 0
+			track.BackgroundColor3 = theme.TrackColor
+			track.BackgroundTransparency = theme.TrackTransparency
+			label.TextColor3 = theme.TextSecondary
+			label.TextTransparency = theme.TextSecondaryTransparency
+		end
 	end
 
 	local function commit(nextValue)
@@ -189,7 +213,7 @@ function Slider(ctx, config)
 	end
 
 	local function onKey(key)
-		if destroyed then
+		if destroyed or disabled then
 			return false
 		end
 		local value = currentValue()
@@ -237,7 +261,7 @@ function Slider(ctx, config)
 	end
 
 	local function startDrag(input)
-		if destroyed then
+		if destroyed or disabled then
 			return
 		end
 		local inputType = input.UserInputType
@@ -287,6 +311,9 @@ function Slider(ctx, config)
 	apply(currentValue())
 
 	local focusItem = ctx.Window:_AddFocus(row.Root, nil, onKey)
+	if disabled then
+		ctx.Window:_DisableFocus(focusItem, true)
+	end
 
 	handle.Get = function()
 		return currentValue()
@@ -300,6 +327,27 @@ function Slider(ctx, config)
 			return
 		end
 		state:Set(Util.snap(value, minValue, maxValue, stepValue))
+	end
+
+	handle.GetDisabled = function()
+		if destroyed then
+			return false
+		end
+		return disabled
+	end
+
+	handle.SetDisabled = function(value)
+		if destroyed then
+			return
+		end
+		disabled = value == true
+		row.SetDisabled(disabled)
+		overlay.Active = not disabled
+		if disabled then
+			stopDrag()
+		end
+		ctx.Window:_DisableFocus(focusItem, disabled)
+		apply(currentValue())
 	end
 
 	handle.OnChanged = function(fn)
@@ -320,7 +368,7 @@ function Slider(ctx, config)
 	end))
 
 	table.insert(connections, overlay.InputBegan:Connect(function(input)
-		if destroyed then
+		if destroyed or disabled then
 			return
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then

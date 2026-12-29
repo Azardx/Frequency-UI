@@ -49,10 +49,19 @@ function Button(ctx, config)
 
 	local connections = {}
 	local destroyed = false
+	local disabled = config.Disabled == true
 	local h, p, u = 0, nil, Enum.UserInputType
+	local rowTween = nil
 
 	local function f()
-		ctx.Motion:Tween(row.Root, theme.MotionFast, {
+		if destroyed or disabled then
+			return
+		end
+		if rowTween ~= nil then
+			rowTween:Cancel()
+			rowTween = nil
+		end
+		rowTween = ctx.Motion:Tween(row.Root, theme.MotionFast, {
 			BackgroundTransparency = p and not isAccent and theme.ControlPressedTransparency
 				or isAccent and 0
 				or h and theme.ControlHoverTransparency
@@ -62,7 +71,7 @@ function Button(ctx, config)
 	end
 
 	local function activate()
-		if destroyed then
+		if destroyed or disabled then
 			return
 		end
 		if config.Callback ~= nil then
@@ -74,6 +83,9 @@ function Button(ctx, config)
 	local focusItem = ctx.Window:_AddFocus(row.Root, activate)
 
 	overlay.InputBegan:Connect(function(i)
+		if disabled then
+			return
+		end
 		local k = i.UserInputType
 		if not p and (k == u.MouseButton1 or k == u.Touch) then
 			p = i
@@ -82,26 +94,76 @@ function Button(ctx, config)
 	end)
 
 	overlay.MouseEnter:Connect(function()
+		if disabled then
+			return
+		end
 		h = 1
 		f()
 	end)
 
 	overlay.MouseLeave:Connect(function()
+		if disabled then
+			return
+		end
 		h = 0
 		p = nil
 		f()
 	end)
 
 	table.insert(connections, game:GetService("UserInputService").InputEnded:Connect(function(i)
-		if p and i.UserInputType == p.UserInputType then
+		if not disabled and p and i.UserInputType == p.UserInputType then
 			p = nil
 			f()
 		end
 	end))
 
+	if disabled then
+		row.SetDisabled(true)
+		row.Accent.BackgroundTransparency = 1
+		overlay.Active = false
+		ctx.Window:_DisableFocus(focusItem, true)
+	end
+
 	local handle = {
 		Instance = row.Root,
 	}
+
+	handle.GetDisabled = function()
+		if destroyed then
+			return false
+		end
+		return disabled
+	end
+
+	handle.SetDisabled = function(value)
+		if destroyed then
+			return
+		end
+		local nextValue = value == true
+		if nextValue == disabled then
+			return
+		end
+		disabled = nextValue
+		if disabled then
+			h = 0
+			p = nil
+			if rowTween ~= nil then
+				rowTween:Cancel()
+				rowTween = nil
+			end
+			row.SetDisabled(true)
+			row.Accent.BackgroundTransparency = 1
+			overlay.Active = false
+			ctx.Window:_DisableFocus(focusItem, true)
+		else
+			row.SetDisabled(false)
+			resolveStyle(theme, config.Variant, row)
+			row.Accent.BackgroundTransparency = 0
+			overlay.Active = true
+			ctx.Window:_DisableFocus(focusItem, false)
+			f()
+		end
+	end
 
 	handle.Destroy = function()
 		if destroyed then

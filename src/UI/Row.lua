@@ -112,6 +112,28 @@ function Row.new(ctx, config)
 		Control = control,
 	}
 
+	row.SetDisabled = function(disabled)
+		if disabled then
+			root.BackgroundColor3 = theme.ControlColor
+			root.BackgroundTransparency = theme.DisabledControlTransparency
+			title.TextColor3 = theme.DisabledText
+			title.TextTransparency = theme.DisabledTextTransparency
+			if desc ~= nil then
+				desc.TextColor3 = theme.DisabledText
+				desc.TextTransparency = theme.DisabledTextTransparency
+			end
+		else
+			root.BackgroundColor3 = theme.ControlColor
+			root.BackgroundTransparency = theme.ControlTransparency
+			title.TextColor3 = theme.TextPrimary
+			title.TextTransparency = theme.TextPrimaryTransparency
+			if desc ~= nil then
+				desc.TextColor3 = theme.TextSecondary
+				desc.TextTransparency = theme.TextSecondaryTransparency
+			end
+		end
+	end
+
 	row.Destroy = function()
 		root:Destroy()
 	end
