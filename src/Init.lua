@@ -21,37 +21,37 @@ local function removeWindow(windows, target)
 	end
 end
 
-function Frequency:CreateWindow(config)
+function Frequency.CreateWindow(config)
 	local window = Window.new(config or {})
-	self.windows[#self.windows + 1] = window
-	self.theme = window.Theme
-	self.lowPower = window.LowPower
+	Frequency.windows[#Frequency.windows + 1] = window
+	Frequency.theme = window.Theme
+	Frequency.lowPower = window.LowPower
 	window:OnDestroy(function()
-		removeWindow(self.windows, window)
+		removeWindow(Frequency.windows, window)
 	end)
 	return window
 end
 
-function Frequency:Notify(config)
-	local theme = self.theme or Theme.new("Carbon")
-	return Util.dualizeHandle(Notify.show(config, theme, self.lowPower))
+function Frequency.Notify(config)
+	local theme = Frequency.theme or Theme.new("Carbon")
+	return Util.dualizeHandle(Notify.show(config, theme, Frequency.lowPower))
 end
 
-function Frequency:Dialog(config)
-	local theme = self.theme or Theme.new("Carbon")
-	return Util.dualizeHandle(Dialog.show(config, theme, self.lowPower))
+function Frequency.Dialog(config)
+	local theme = Frequency.theme or Theme.new("Carbon")
+	return Util.dualizeHandle(Dialog.show(config, theme, Frequency.lowPower))
 end
 
-function Frequency:RegisterIcons(map)
+function Frequency.RegisterIcons(map)
 	Icons.register(map)
 end
 
-function Frequency:Destroy()
+function Frequency.Destroy()
 	local windows = {}
-	for index = 1, #self.windows do
-		windows[index] = self.windows[index]
+	for index = 1, #Frequency.windows do
+		windows[index] = Frequency.windows[index]
 	end
-	table.clear(self.windows)
+	table.clear(Frequency.windows)
 	for index = 1, #windows do
 		local window = windows[index]
 		if window ~= nil and type(window.Destroy) == "function" then
@@ -59,8 +59,8 @@ function Frequency:Destroy()
 		end
 	end
 	Layer.destroy()
-	self.theme = nil
-	self.lowPower = false
+	Frequency.theme = nil
+	Frequency.lowPower = false
 end
 
-return Frequency
+return Util.dualizeHandle(Frequency)

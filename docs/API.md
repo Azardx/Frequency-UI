@@ -25,17 +25,19 @@ Documentação em português; os textos internos da interface (placeholders como
 
 ### Estilo de chamada
 
-- **Window, Tab, Section, Overlay, Dialog e OpenButton** usam **dois-pontos** (métodos):
+- **`Frequency` (tabela de entrada), Window, Tab, Section, Overlay e OpenButton** usam **dois-pontos**; `Frequency` também aceita **ponto**, para quem trata o retorno de `loadstring(...)()` como um módulo:
 
   ```lua
+  Frequency:CreateWindow({ Title = "Meu Hub" })
+  Frequency.CreateWindow({ Title = "Meu Hub" }) -- equivalente
   window:Open()
   local tab = window:Tab({ Title = "Home" })
   local section = tab:Section({ Title = "Visuals" })
   window.Overlay:Close()
-  dialog:Close()
+  window.OpenButton:SetVisible(false) -- nil quando OpenButton = false
   ```
 
-- **Handles de componentes** (retornados pelas fábricas da `Section` e por `Notify`/`Dialog`) aceitam **ponto ou dois-pontos** em todos os métodos:
+- **Handles de componentes** (retornados pelas fábricas da `Section` e por `Notify`/`Dialog`/`Overlay:Open`) aceitam **ponto ou dois-pontos** em todos os métodos:
 
   ```lua
   toggle.Set(true)          -- forma recomendada
@@ -45,7 +47,20 @@ Documentação em português; os textos internos da interface (placeholders como
   toggle.Destroy()
   ```
 
-  O mesmo vale para `toast.Dismiss()` / `toast:Dismiss()`, `dialog.Close()` / `dialog:Close()`, `openButton.SetVisible(false)` e os handles de popover (`handle.Close()`). `Window`, `Tab`, `Section` e `Overlay` continuam métodos de dois-pontos.
+  O mesmo vale para `toast.Dismiss()` / `toast:Dismiss()`, `dialog.Close()` / `dialog:Close()` e os handles de popover (`handle.Close()`). `Window`, `Tab`, `Section`, `Overlay` e `OpenButton` continuam métodos de dois-pontos.
+
+### Mapa rápido de métodos
+
+| Objeto | Métodos |
+| --- | --- |
+| `Frequency` | `CreateWindow(config?)`, `Notify(config)`, `Dialog(config)`, `RegisterIcons(map)`, `Destroy()` |
+| `Window` | `Open()`, `Close()`, `Toggle()`, `IsOpen()`, `Tab(config)`, `SelectTab(tabOrIndex)`, `SetToggleKey(key)`, `GetFlag(name)`, `SetFlag(name, value)`, `OnFlag(name, fn)`, `SaveConfig(name)`, `LoadConfig(name)`, `ListConfigs()`, `DeleteConfig(name)`, `OnOpen(fn)`, `OnClose(fn)`, `OnDestroy(fn)`, `Destroy()` |
+| `Tab` | `Section(config)`, `Select()`, `Destroy()` |
+| `Section` | `SetOpen(open)`, `IsOpen()`, `Destroy()`, `Button(config)`, `Toggle(config)`, `Slider(config)`, `Dropdown(config)`, `Input(config)`, `Keybind(config)`, `ColorPicker(config)`, `ProgressBar(config)`, `Paragraph(config)`, `Divider(config?)`, `Space(config?)` |
+| `window.Overlay` | `Open(opts)`, `Close()`, `IsOpen()`, `Destroy()` |
+| `window.OpenButton` | `SetVisible(visible)`, `Destroy()` |
+| Handle de componente | `Instance`, `Destroy()`, e nos interativos `Get()`, `Set(value)`, `OnChanged(fn)` (`ProgressBar` não tem `OnChanged`) |
+| `Notify` / `Dialog` / popover | `Instance`, `Dismiss()` (toast), `Close()` (diálogo/popover) |
 
 ### Regra de callbacks
 
@@ -95,7 +110,7 @@ O layout e os recursos não mudam.
 
 ## Frequency
 
-Tabela global retornada pelo bundle (`dist/FrequencyUI.lua`).
+Tabela global retornada pelo bundle (`dist/FrequencyUI.lua`). Todos os seus métodos aceitam ponto ou dois-pontos (`Frequency.CreateWindow(...)` e `Frequency:CreateWindow(...)` são equivalentes).
 
 ### Campos
 
