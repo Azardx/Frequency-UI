@@ -257,7 +257,7 @@ Controles com foco por teclado registram-se na ordem de criação da janela. A n
 - `Escape` limpa o foco (desliga o anel) da janela ativa sem fechar a janela. `ToggleKey` mantém a precedência (se Escape for o `ToggleKey` da janela, executa `Toggle()`); `KeyCapture` ativo/consumido suprime a entrada; com `TextBox` focado, `Layer.hasDialog()` ou `window.Overlay:IsOpen()`, o foco é limpo e a entrada é ignorada, então Escape continua com Layer/Search/KeyCapture.
 - `Window:SelectTab()` valida o foco (um controle da aba anterior, agora oculto, perde o foco; o botão da aba na sidebar permanece se visível). `Section:SetOpen(false)` valida o foco após esconder o Body. `Close()` e `Destroy()` limpam o foco; `Destroy` de um controle remove seu registro e limpa o foco se era o atual. `Overlay:Open()` guarda o foco da janela e usa o escopo de foco próprio do overlay (veja [Overlay](#overlay-windowoverlay)).
 - `SetDisabled(true)` em um controle remove seu item do ciclo `Tab` (quando existe item de foco) e limpa o foco se ele era o atual; `SetDisabled(false)` o devolve ao ciclo.
-- Fora do ciclo: `Dropdown` e `ColorPicker` (previstos para a Fase 2), resultados de busca, botões de `Dialog` (Fase 2), `Notify` (transitório) e `OpenButton` (usa `ToggleKey`). Não há restauração automática de foco de controle ao ativar outra janela por clique/toque; gamepad/console/D-pad não são suportados.
+- Fora do ciclo: `Dropdown` e `ColorPicker`, resultados de busca, botões de `Dialog`, `Notify` (transitório) e `OpenButton` (usa `ToggleKey`). Não há restauração automática de foco de controle ao ativar outra janela por clique/toque; gamepad/console/D-pad não são suportados.
 
 ### Múltiplas janelas
 
@@ -679,7 +679,7 @@ Handle:
 | `SetDisabled(disabled)` | - | Liga/desliga o estado disabled; `SetDisabled(true)` fecha o popover e bloqueia interação/foco. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Fecha o popover e destrói a linha. |
 
-Disabled: bloqueia clique/toque, hover, teclado e foco; `SetDisabled(true)` fecha o popover. `Set`, `Select`, `Refresh` e `OnChanged` programáticos continuam funcionando com o visual muted, sem chamar `Callback`. Dropdown ainda não participa do foco por teclado (Fase 2).
+Disabled: bloqueia clique/toque, hover, teclado e foco; `SetDisabled(true)` fecha o popover. `Set`, `Select`, `Refresh` e `OnChanged` programáticos continuam funcionando com o visual muted, sem chamar `Callback`. Dropdown é operado apenas por ponteiro/toque e não participa do foco por teclado.
 
 ```lua
 local dropdown = section:Dropdown({
@@ -793,7 +793,7 @@ Handle:
 | `SetDisabled(disabled)` | - | Liga/desliga o estado disabled; `SetDisabled(true)` fecha o popover e bloqueia interação/foco. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Fecha o popover e destrói a linha. |
 
-Disabled: bloqueia ponteiro/toque, arrasto, hex e foco; `SetDisabled(true)` fecha o popover; `Set`/`OnChanged` programáticos atualizam a amostra com visual muted, sem chamar `Callback`. ColorPicker ainda não participa do foco por teclado (Fase 2).
+Disabled: bloqueia ponteiro/toque, arrasto, hex e foco; `SetDisabled(true)` fecha o popover; `Set`/`OnChanged` programáticos atualizam a amostra com visual muted, sem chamar `Callback`. ColorPicker é operado apenas por ponteiro/toque e não participa do foco por teclado.
 
 ```lua
 local picker = section:ColorPicker({
@@ -948,7 +948,7 @@ Comportamento:
 - Card de 380 px com raio 16, fundo `Popover`; scrim preto com transparência 0.45 cobrindo a tela.
 - Clique no scrim fecha se `Dismissible ~= false`.
 - `Esc` fecha o diálogo **do topo** da pilha (via `Layer`), se não for `Dismissible == false`; é ignorado enquanto um Keybind está capturando a próxima tecla ou quando um `TextBox` está focado. Diálogos empilham com `ZIndex` crescente.
-- Clicar em um botão fecha o diálogo **antes** de chamar `spec.Callback()` (sem argumentos, protegido por `safeCall`). Botões com `Disabled = true` bloqueiam clique/toque, não fecham o diálogo, não chamam `Callback` e ficam fora do foco por teclado (foco de `Dialog` ainda não existe; previsto para a Fase 2).
+- Clicar em um botão fecha o diálogo **antes** de chamar `spec.Callback()` (sem argumentos, protegido por `safeCall`). Botões com `Disabled = true` bloqueiam clique/toque, não fecham o diálogo e não chamam `Callback`. Os botões do `Dialog` são operados apenas por ponteiro/toque, sem foco por teclado.
 - Cores e fonte vêm de `Frequency.theme` (ou `Carbon` se nenhuma janela existir); `Frequency.lowPower` desliga a animação de entrada.
 - `Frequency:Destroy()` fecha todos os diálogos abertos (via `Layer.destroy()`).
 
@@ -983,7 +983,7 @@ Comportamento:
 - `OnClose` é chamado depois da limpeza; quem abriu o popover é responsável por destruir o `Content` (Dropdown e ColorPicker fazem isso no próprio `OnClose`).
 - Abrir um popover fecha o anterior antes de validar o novo; se a validação falhar, retorna `nil`.
 - Foco com escopo próprio: o Overlay mantém uma lista interna de itens de foco (`_AddFocus(visual, activate, key)`, `_RemoveFocus(item)` e `_ClearFocus()`, no formato `{ v, a, k }`; não é API pública). `Overlay:Open()` guarda o item de foco atual da janela (`prevFocus`) **antes** de chamar `window:_BlurFocus()` e zera a lista de foco do overlay anterior. Enquanto `IsOpen()` for verdadeiro, `_HandleFocusInput` delega a `Overlay:_HandleKey(input)`: o handler `k(key, input)` do item focado do overlay roda primeiro; `Tab`/`Shift+Tab` ciclam os itens focáveis do overlay; `Return`/`KeypadEnter`/`Espaço` ativam o item focado; `Esc` fecha o overlay. Se o overlay aberto não tiver itens de foco, mantém o comportamento antigo (limpa o foco da janela e retorna).
-- `Overlay:Close()`/limpeza: antes de destruir o conteúdo, se o foco atual pertence à lista do overlay, chama `window:_BlurFocus()` e limpa a lista; após o cleanup/`OnClose`, restaura `prevFocus` somente se a janela continua aberta/não destruída, o item ainda está em `_fItems`, não está disabled e é focável, e `window._fCur == nil` (nunca rouba foco). Dropdown e ColorPicker ainda não registram itens de foco no overlay (Fase 2); controles internos de popovers continuam fora do foco por teclado.
+- `Overlay:Close()`/limpeza: antes de destruir o conteúdo, se o foco atual pertence à lista do overlay, chama `window:_BlurFocus()` e limpa a lista; após o cleanup/`OnClose`, restaura `prevFocus` somente se a janela continua aberta/não destruída, o item ainda está em `_fItems`, não está disabled e é focável, e `window._fCur == nil` (nunca rouba foco). Dropdown e ColorPicker não registram itens de foco no overlay; controles internos de popovers ficam fora do foco por teclado.
 
 ---
 
