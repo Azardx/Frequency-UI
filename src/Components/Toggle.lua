@@ -117,20 +117,14 @@ function Toggle(ctx, config)
 		return not not state:Get()
 	end
 
-	handle.Set = function(self, value)
+	handle.Set = function(value)
 		if destroyed then
 			return
-		end
-		if self ~= handle then
-			value = self
 		end
 		state:Set(not not value)
 	end
 
-	handle.OnChanged = function(self, fn)
-		if self ~= handle then
-			fn = self
-		end
+	handle.OnChanged = function(fn)
 		if destroyed then
 			return {
 				Connected = false,

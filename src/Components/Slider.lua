@@ -262,12 +262,9 @@ function Slider(ctx, config)
 		return currentValue()
 	end
 
-	handle.Set = function(self, value)
+	handle.Set = function(value)
 		if destroyed then
 			return
-		end
-		if self ~= handle then
-			value = self
 		end
 		if not isFiniteNumber(value) then
 			return
@@ -275,10 +272,7 @@ function Slider(ctx, config)
 		state:Set(Util.snap(value, minValue, maxValue, stepValue))
 	end
 
-	handle.OnChanged = function(self, fn)
-		if self ~= handle then
-			fn = self
-		end
+	handle.OnChanged = function(fn)
 		if destroyed then
 			return {
 				Connected = false,

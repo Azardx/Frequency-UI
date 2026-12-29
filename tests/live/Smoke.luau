@@ -422,6 +422,8 @@ local ok, result = xpcall(function()
 	assert(toggle.Get() == false, "Window:SetFlag should update toggle state")
 	assert(toggleChanges == 2, "Window:SetFlag should notify toggle listeners")
 	toggleConn.Disconnect()
+	toggle:Set(true)
+	assert(toggle:Get() == true, "toggle:Set colon form failed")
 	assert(window:GetFlag("smoke_missing") == nil, "unknown flag should read nil")
 
 	-- Slider: snap and clamp.
@@ -440,6 +442,8 @@ local ok, result = xpcall(function()
 	assert(window:GetFlag("smoke_volume") == 100, "slider flag should track clamped value")
 	assert(sliderChanges == 2, "slider OnChanged count mismatch")
 	sliderConn.Disconnect()
+	slider:Set(25)
+	assert(slider:Get() == 25, "slider:Set colon form failed")
 
 	-- Dropdown single and multi.
 	assert(single.Get() == "Alpha", "single dropdown default mismatch")
