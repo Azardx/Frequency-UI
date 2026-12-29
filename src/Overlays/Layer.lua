@@ -11,6 +11,7 @@ local stack = {}
 local connection = nil
 local destroyListeners = {}
 local keyCaptureDepth = 0
+local consumedEscape = setmetatable({}, { __mode = "k" })
 
 local function isAlive(instance)
 	if instance == nil then
@@ -31,6 +32,10 @@ end
 
 local function onInputBegan(input, _gameProcessed)
 	if input == nil or input.KeyCode ~= Enum.KeyCode.Escape then
+		return
+	end
+	if consumedEscape[input] then
+		consumedEscape[input] = nil
 		return
 	end
 	if keyCaptureDepth > 0 then
@@ -125,10 +130,20 @@ function Layer.destroy()
 			gui:Destroy()
 		end)
 	end
+	table.clear(consumedEscape)
 	local listeners = destroyListeners
 	destroyListeners = {}
 	for index = 1, #listeners do
 		Util.safeCall(listeners[index])
+	end
+end
+
+function Layer.consumeEscape(input)
+	if input ~= nil then
+		consumedEscape[input] = true
+		task.defer(function()
+			consumedEscape[input] = nil
+		end)
 	end
 end
 

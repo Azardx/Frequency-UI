@@ -122,6 +122,7 @@ function Keybind(ctx, config)
 			local keyCode = input.KeyCode
 			if keyCode == Enum.KeyCode.Escape then
 				stopCapture()
+				Layer.consumeEscape(input)
 			elseif keyCode == Enum.KeyCode.Backspace or keyCode == Enum.KeyCode.Delete then
 				stopCapture()
 				commit(nil)
