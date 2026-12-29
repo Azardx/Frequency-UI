@@ -1030,7 +1030,7 @@ local ok, result = xpcall(function()
 	tgA:Destroy()
 	assert(#Frequency.windows == 0, "all toggle test windows should be destroyed")
 
-	do
+	local function runFocusTests()
 		-- Keyboard focus (PC) core.
 		local userInputService = game:GetService("UserInputService")
 		-- Close the main scenario dialog so Layer.hasDialog() does not suppress focus tests.
@@ -1717,6 +1717,26 @@ local ok, result = xpcall(function()
 		focusWin:Open()
 		focusWin:SetToggleKey(false)
 
+		return {
+			focusWin = focusWin,
+			tabOne = tabOne,
+			focusItemFor = focusItemFor,
+			findSliderVisual = findSliderVisual,
+			focusCloseItem = focusCloseItem,
+			tabOneItem = tabOneItem,
+			userInputService = userInputService,
+		}
+	end
+
+	local function runDisabledTests(ctx)
+		local focusWin = ctx.focusWin
+		local tabOne = ctx.tabOne
+		local focusItemFor = ctx.focusItemFor
+		local findSliderVisual = ctx.findSliderVisual
+		local focusCloseItem = ctx.focusCloseItem
+		local tabOneItem = ctx.tabOneItem
+		local userInputService = ctx.userInputService
+
 		-- Disabled state across the seven controls.
 		local disTheme = focusWin.Theme
 		local function assertNear(actual, expected, context)
@@ -2222,7 +2242,8 @@ local ok, result = xpcall(function()
 		focusWin:Destroy()
 		assert(#Frequency.windows == 0, "focus test window should be destroyed")
 	end
-	do
+
+	local function runMultiWindowTests()
 		-- Multi-window activation, pointer raising and promotion.
 		local userInputService = game:GetService("UserInputService")
 		local getconnections = getExecutorFunction("getconnections")
@@ -2441,6 +2462,10 @@ local ok, result = xpcall(function()
 		winA:Destroy()
 		assert(#Frequency.windows == 0, "destroying last window should leave no windows")
 	end
+
+	runDisabledTests(runFocusTests())
+	runMultiWindowTests()
+
 	-- Public entry points also accept dot syntax (Frequency is a module table).
 	Frequency.RegisterIcons({ smoke_dot_icon = "rbxassetid://98755624629571" })
 	local dotToast = Frequency.Notify({ Title = "Dot", Duration = 0 })
