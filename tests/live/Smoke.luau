@@ -109,11 +109,14 @@ local function findControlButton(element, buttonName)
 	if root == nil then
 		return nil
 	end
-	local layout = root:FindFirstChild("Layout")
-	if layout == nil then
-		return nil
+	local control = root:FindFirstChild("Control")
+	if control == nil then
+		local layout = root:FindFirstChild("Layout")
+		if layout == nil then
+			return nil
+		end
+		control = layout:FindFirstChild("Control")
 	end
-	local control = layout:FindFirstChild("Control")
 	if control == nil then
 		return nil
 	end
