@@ -31,6 +31,7 @@ function Button(ctx, config)
 	local row = Row.new(ctx, {
 		Title = config.Title,
 		Desc = config.Desc,
+		ReserveWidth = 0,
 	})
 
 	local isAccent = resolveStyle(theme, config.Variant, row)

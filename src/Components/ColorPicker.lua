@@ -605,6 +605,7 @@ local ColorPicker = function(ctx, config)
 	local row = Row.new(ctx, {
 		Title = config.Title,
 		Desc = config.Desc,
+		ReserveWidth = SWATCH_SIZE,
 	})
 
 	button = New("TextButton", {

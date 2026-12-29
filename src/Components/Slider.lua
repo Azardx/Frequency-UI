@@ -26,6 +26,7 @@ function Slider(ctx, config)
 	local row = Row.new(ctx, {
 		Title = config.Title,
 		Desc = config.Desc,
+		ReserveWidth = CONTROL_WIDTH,
 	})
 
 	local minValue = isFiniteNumber(config.Min) and config.Min or 0

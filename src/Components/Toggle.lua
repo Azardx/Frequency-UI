@@ -20,6 +20,7 @@ function Toggle(ctx, config)
 	local row = Row.new(ctx, {
 		Title = config.Title,
 		Desc = config.Desc,
+		ReserveWidth = TRACK_WIDTH,
 	})
 
 	local state = State.new(ctx.Store, config.Flag, not not config.Default)

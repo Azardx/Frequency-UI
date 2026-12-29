@@ -7,6 +7,8 @@ local New = require("Core.New")
 
 local Keybind = {}
 
+local CONTROL_WIDTH = 110
+
 function Keybind(ctx, config)
 	config = config or {}
 	local theme = ctx.Theme
@@ -14,6 +16,7 @@ function Keybind(ctx, config)
 	local row = Row.new(ctx, {
 		Title = config.Title,
 		Desc = config.Desc,
+		ReserveWidth = CONTROL_WIDTH,
 	})
 
 	local stroke = New("UIStroke", {
@@ -24,7 +27,7 @@ function Keybind(ctx, config)
 
 	local button = New("TextButton", {
 		Name = "Keybind",
-		Size = UDim2.fromOffset(110, 28),
+		Size = UDim2.fromOffset(CONTROL_WIDTH, 28),
 		BackgroundColor3 = theme.ControlColor,
 		BackgroundTransparency = theme.ControlTransparency,
 		BorderSizePixel = 0,

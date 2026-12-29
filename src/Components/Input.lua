@@ -6,17 +6,20 @@ local New = require("Core.New")
 
 local Input = {}
 
+local CONTROL_WIDTH = 170
+
 function Input(ctx, config)
 	config = config or {}
 	local theme = ctx.Theme
 	local row = Row.new(ctx, {
 		Title = config.Title,
 		Desc = config.Desc,
+		ReserveWidth = CONTROL_WIDTH,
 	})
 
 	local box = New("TextBox", {
 		Name = "Input",
-		Size = UDim2.fromOffset(170, 28),
+		Size = UDim2.fromOffset(CONTROL_WIDTH, 28),
 		BackgroundColor3 = theme.ControlColor,
 		BackgroundTransparency = theme.ControlTransparency,
 		BorderSizePixel = 0,

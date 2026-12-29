@@ -1,4 +1,4 @@
--- Base control row: accent bar, title/description column and a control slot.
+-- Base control row: accent bar, title/description and a control slot.
 local New = require("Core.New")
 
 local Row = {}
@@ -18,6 +18,11 @@ function Row.new(ctx, config)
 		end
 	end
 
+	local reserve = tonumber(config.ReserveWidth) or 0
+	if reserve ~= reserve or reserve < 0 then
+		reserve = 0
+	end
+
 	local accent = New("Frame", {
 		Name = "Accent",
 		Size = UDim2.fromOffset(3, 16),
@@ -28,9 +33,8 @@ function Row.new(ctx, config)
 		BorderSizePixel = 0,
 	})
 
-	local title = New("TextLabel", {
+	local titleProps = {
 		Name = "Title",
-		Size = UDim2.new(1, 0, 0, 18),
 		BackgroundTransparency = 1,
 		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Medium),
 		TextSize = theme.TextLabel,
@@ -40,14 +44,23 @@ function Row.new(ctx, config)
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		LayoutOrder = 1,
-	})
+	}
+	if hasDesc then
+		titleProps.Position = UDim2.new(0, 22, 0, 10)
+		titleProps.Size = UDim2.new(1, -(34 + reserve), 0, 18)
+	else
+		titleProps.AnchorPoint = Vector2.new(0, 0.5)
+		titleProps.Position = UDim2.new(0, 22, 0.5, 0)
+		titleProps.Size = UDim2.new(1, -(34 + reserve), 0, 18)
+	end
+	local title = New("TextLabel", titleProps)
 
 	local desc = nil
 	if not compact then
 		desc = New("TextLabel", {
 			Name = "Desc",
-			Size = UDim2.new(1, 0, 0, 16),
+			Position = UDim2.new(0, 22, 0, 29),
+			Size = UDim2.new(1, -(34 + reserve), 0, 16),
 			BackgroundTransparency = 1,
 			FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Regular),
 			TextSize = theme.TextSmall,
@@ -58,33 +71,8 @@ function Row.new(ctx, config)
 			TextYAlignment = Enum.TextYAlignment.Center,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Visible = hasDesc,
-			LayoutOrder = 2,
 		})
 	end
-
-	local contentChildren = {
-		New("UIListLayout", {
-			FillDirection = Enum.FillDirection.Vertical,
-			Padding = UDim.new(0, 1),
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-		New("UIFlexItem", {
-			FlexMode = Enum.UIFlexMode.Fill,
-		}),
-		title,
-	}
-	if desc ~= nil then
-		table.insert(contentChildren, desc)
-	end
-
-	local content = New("Frame", {
-		Name = "Content",
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		LayoutOrder = 1,
-	}, contentChildren)
 
 	local control = New("Frame", {
 		Name = "Control",
@@ -92,25 +80,21 @@ function Row.new(ctx, config)
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		LayoutOrder = 2,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
 	})
 
-	local layout = New("Frame", {
-		Name = "Layout",
-		Position = UDim2.new(0, 22, 0, 0),
-		Size = UDim2.new(1, -32, 1, 0),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-	}, {
-		New("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			Padding = UDim.new(0, 8),
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			SortOrder = Enum.SortOrder.LayoutOrder,
+	local children = {
+		New("UICorner", {
+			CornerRadius = UDim.new(0, theme.RadiusRow),
 		}),
-		content,
-		control,
-	})
+		accent,
+		title,
+	}
+	if desc ~= nil then
+		table.insert(children, desc)
+	end
+	table.insert(children, control)
 
 	local root = New("Frame", {
 		Name = "Row",
@@ -118,13 +102,7 @@ function Row.new(ctx, config)
 		BackgroundColor3 = theme.ControlColor,
 		BackgroundTransparency = theme.ControlTransparency,
 		BorderSizePixel = 0,
-	}, {
-		New("UICorner", {
-			CornerRadius = UDim.new(0, theme.RadiusRow),
-		}),
-		accent,
-		layout,
-	})
+	}, children)
 
 	local row = {
 		Root = root,

@@ -474,6 +474,7 @@ local Dropdown = function(ctx, config)
 	local row = Row.new(ctx, {
 		Title = config.Title,
 		Desc = config.Desc,
+		ReserveWidth = CONTROL_WIDTH,
 	})
 
 	label = New("TextLabel", {
