@@ -1047,8 +1047,8 @@ function Window:OnDestroy(fn)
 	return self._onDestroy:Connect(fn)
 end
 
-function Window:_AddFocus(visual, activate)
-	local item = { v = visual, a = activate }
+function Window:_AddFocus(visual, activate, key)
+	local item = { v = visual, a = activate, k = key }
 	local items = self._fItems
 	items[#items + 1] = item
 	return item
@@ -1123,7 +1123,7 @@ end
 
 function Window:_ActivateFocus()
 	local item = self._fCur
-	if item ~= nil and isFocusable(item, self.Root) then
+	if item ~= nil and isFocusable(item, self.Root) and item.a ~= nil then
 		item.a()
 	end
 end
@@ -1138,6 +1138,14 @@ function Window:_HandleFocusInput(input)
 		return
 	end
 	local key = input.KeyCode
+	local item = self._fCur
+	if item ~= nil and isFocusable(item, self.Root) and item.k ~= nil and item.k(key, input) then
+		return
+	end
+	if key == Enum.KeyCode.Escape then
+		self:_BlurFocus()
+		return
+	end
 	if key == Enum.KeyCode.Tab then
 		local reverse = uis:IsKeyDown(Enum.KeyCode.LeftShift) or uis:IsKeyDown(Enum.KeyCode.RightShift)
 		self:_MoveFocus(reverse and -1 or 1)

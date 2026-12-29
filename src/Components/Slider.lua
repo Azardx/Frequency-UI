@@ -35,6 +35,9 @@ function Slider(ctx, config)
 		maxValue = minValue
 	end
 	local stepValue = isFiniteNumber(config.Step) and config.Step or 1
+	if stepValue <= 0 then
+		stepValue = 1
+	end
 	local defaultRaw = isFiniteNumber(config.Default) and config.Default or minValue
 	local snapDefault = Util.snap(defaultRaw, minValue, maxValue, stepValue)
 	local suffix = config.Suffix
@@ -185,6 +188,31 @@ function Slider(ctx, config)
 		end
 	end
 
+	local function onKey(key)
+		if destroyed then
+			return false
+		end
+		local value = currentValue()
+		local target
+		if key == Enum.KeyCode.Left or key == Enum.KeyCode.Down then
+			target = value - stepValue
+		elseif key == Enum.KeyCode.Right or key == Enum.KeyCode.Up then
+			target = value + stepValue
+		elseif key == Enum.KeyCode.PageDown then
+			target = value - stepValue * 10
+		elseif key == Enum.KeyCode.PageUp then
+			target = value + stepValue * 10
+		elseif key == Enum.KeyCode.Home then
+			target = minValue
+		elseif key == Enum.KeyCode.End then
+			target = maxValue
+		else
+			return false
+		end
+		commit(Util.snap(target, minValue, maxValue, stepValue))
+		return true
+	end
+
 	local function stopDrag()
 		dragging = false
 		activeType = nil
@@ -258,6 +286,8 @@ function Slider(ctx, config)
 
 	apply(currentValue())
 
+	local focusItem = ctx.Window:_AddFocus(row.Root, nil, onKey)
+
 	handle.Get = function()
 		return currentValue()
 	end
@@ -304,6 +334,7 @@ function Slider(ctx, config)
 		end
 		destroyed = true
 		stopDrag()
+		ctx.Window:_RemoveFocus(focusItem)
 		for index = 1, #connections do
 			connections[index]:Disconnect()
 		end

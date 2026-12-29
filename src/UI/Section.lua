@@ -165,7 +165,7 @@ function Section.new(ctx, tab, config)
 	end
 	local connection = header.Activated:Connect(activate)
 	handle._connection = connection
-	local focusItem = ctx.Window:_AddFocus(header, activate)
+	handle._focusItem = ctx.Window:_AddFocus(header, activate)
 
 	return handle
 end
@@ -286,7 +286,8 @@ function Section:Destroy()
 
 	local window = self.Window
 	if window ~= nil then
-		window:_RemoveFocus(focusItem)
+		window:_RemoveFocus(self._focusItem)
+		self._focusItem = nil
 	end
 	local entries = self.Entries
 	if window ~= nil and type(window._RemoveSearchEntry) == "function" then

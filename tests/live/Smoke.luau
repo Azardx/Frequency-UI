@@ -1064,6 +1064,24 @@ local ok, result = xpcall(function()
 				toggleHits += 1
 			end,
 		})
+		local sliderHits = 0
+		local focusSlider = openSection:Slider({
+			Title = "Focus Slider",
+			Desc = "Keyboard slider",
+			Min = 0,
+			Max = 100,
+			Step = 5,
+			Default = 50,
+			Flag = "smoke_focus_slider",
+			Suffix = "%",
+			Callback = function()
+				sliderHits += 1
+			end,
+		})
+		local sliderChanges = 0
+		focusSlider.OnChanged(function()
+			sliderChanges += 1
+		end)
 		local focusDropdown = openSection:Dropdown({
 			Title = "Focus Dropdown",
 			Values = { "Alpha", "Beta" },
@@ -1096,21 +1114,57 @@ local ok, result = xpcall(function()
 		local openHeaderItem = focusItemFor(openSection.Header)
 		local focusButtonItem = focusItemFor(focusButton.Instance)
 		local focusToggleItem = focusItemFor(focusToggle.Instance)
+		local focusSliderItem = focusItemFor(focusSlider.Instance)
 		local closedHeaderItem = focusItemFor(closedSection.Header)
 		local closedButtonItem = focusItemFor(closedButton.Instance)
 		local tabTwoHeaderItem = focusItemFor(tabTwoSection.Header)
 		local tabTwoButtonItem = focusItemFor(tabTwoButton.Instance)
 
-		assert(#focusWin._fItems == 9, "focus registry should contain nine visible/hidden registered items")
+		local function findSliderVisual(handle)
+			local control = handle.Instance:FindFirstChild("Control")
+			local sliderControl = control ~= nil and control:FindFirstChild("SliderControl") or nil
+			local hitArea = sliderControl ~= nil and sliderControl:FindFirstChild("HitArea") or nil
+			local track = hitArea ~= nil and hitArea:FindFirstChild("Track") or nil
+			local fill = track ~= nil and track:FindFirstChild("Fill") or nil
+			local knob = hitArea ~= nil and hitArea:FindFirstChild("Knob") or nil
+			local label = sliderControl ~= nil and sliderControl:FindFirstChild("Value") or nil
+			return fill, knob, label
+		end
+
+		local function assertSliderSynced(handle, value, minValue, maxValue, expectedText, context)
+			local fill, knob, label = findSliderVisual(handle)
+			assert(fill ~= nil and knob ~= nil and label ~= nil, context .. ": slider visuals missing")
+			local ratio = 0
+			if maxValue > minValue then
+				ratio = (value - minValue) / (maxValue - minValue)
+			end
+			local width = ratio * 140
+			assert(math.abs(fill.Size.X.Offset - width) < 0.001, context .. ": fill width not synced")
+			assert(math.abs(knob.Position.X.Offset - (width - 7)) < 0.001, context .. ": knob position not synced")
+			assert(knob.Position.Y.Offset == 7, context .. ": knob height not synced")
+			assert(label.Text == expectedText, context .. ": value label not synced")
+		end
+
+		local function expectSliderValue(expected, hits, changes, context)
+			assert(focusSlider.Get() == expected, context .. ": value mismatch")
+			assert(focusWin:GetFlag("smoke_focus_slider") == expected, context .. ": flag mismatch")
+			assert(sliderHits == hits, context .. ": Callback count mismatch")
+			assert(sliderChanges == changes, context .. ": OnChanged count mismatch")
+			assertSliderSynced(focusSlider, expected, 0, 100, tostring(expected) .. "%", context)
+		end
+
+		assert(focusSliderItem ~= nil, "slider should register for focus")
+		assert(#focusWin._fItems == 10, "focus registry should contain ten visible/hidden registered items")
 		assert(focusWin._fItems[1].v == tabOne.Button, "first focus item should be first tab button")
 		assert(focusWin._fItems[2].v == tabTwo.Button, "second focus item should be second tab button")
 		assert(focusWin._fItems[3] == openHeaderItem, "third focus item should be open section header")
 		assert(focusWin._fItems[4] == focusButtonItem, "fourth focus item should be button")
 		assert(focusWin._fItems[5] == focusToggleItem, "fifth focus item should be toggle")
-		assert(focusWin._fItems[6] == closedHeaderItem, "sixth focus item should be closed section header")
-		assert(focusWin._fItems[7] == closedButtonItem, "seventh focus item should be hidden closed button")
-		assert(focusWin._fItems[8] == tabTwoHeaderItem, "eighth focus item should be inactive tab section header")
-		assert(focusWin._fItems[9] == tabTwoButtonItem, "ninth focus item should be inactive tab button")
+		assert(focusWin._fItems[6] == focusSliderItem, "sixth focus item should be slider")
+		assert(focusWin._fItems[7] == closedHeaderItem, "seventh focus item should be closed section header")
+		assert(focusWin._fItems[8] == closedButtonItem, "eighth focus item should be hidden closed button")
+		assert(focusWin._fItems[9] == tabTwoHeaderItem, "ninth focus item should be inactive tab section header")
+		assert(focusWin._fItems[10] == tabTwoButtonItem, "tenth focus item should be inactive tab button")
 
 		-- Tab order skips hidden items and wraps.
 		focusWin:_BlurFocus()
@@ -1121,6 +1175,8 @@ local ok, result = xpcall(function()
 		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == openHeaderItem, "Tab should focus open section header")
 		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == focusButtonItem, "Tab should focus button")
 		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == focusToggleItem, "Tab should focus toggle")
+		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == focusSliderItem, "Tab should focus slider")
+		assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == focusSlider.Instance, "focus ring should attach to slider row")
 		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == closedHeaderItem, "Tab should focus closed section header")
 		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == tabOneItem, "Tab should wrap to first visible focus item")
 		focusWin:_MoveFocus(-1)
@@ -1128,6 +1184,8 @@ local ok, result = xpcall(function()
 		focusWin:_BlurFocus()
 		focusWin:_MoveFocus(-1)
 		assert(focusWin._fCur == closedHeaderItem, "reverse focus from none should go to last visible item")
+		focusWin:_MoveFocus(-1)
+		assert(focusWin._fCur == focusSliderItem, "reverse focus should move to slider before toggle")
 		focusWin:_MoveFocus(-1)
 		assert(focusWin._fCur == focusToggleItem, "reverse focus should move backward")
 		focusWin:_MoveFocus(-1)
@@ -1191,17 +1249,140 @@ local ok, result = xpcall(function()
 		focusWin:SelectTab(1)
 		focusWin:_BlurFocus()
 
-		-- Destroying the focused item clears focus and ring.
-		local tempSection = tabOne:Section({ Title = "Destroy Focus", Opened = true, Columns = 1 })
-		local tempButton = tempSection:Button({ Title = "Temp Button", Callback = function() end })
-		local tempItem = focusItemFor(tempButton.Instance)
+		-- Slider keyboard focus: step, page, home/end, sync, callbacks and Escape.
+		focusWin:_SetFocus(focusSliderItem)
+		assert(focusWin._fCur == focusSliderItem, "slider should accept focus")
+		assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == focusSlider.Instance, "slider focus ring should attach to row root")
+		expectSliderValue(50, 0, 0, "slider initial state")
+
+		assert(pressKey(Enum.KeyCode.Left), "could not press Left on slider")
+		expectSliderValue(45, 1, 1, "Left should decrease by Step")
+		assert(pressKey(Enum.KeyCode.Down), "could not press Down on slider")
+		expectSliderValue(40, 2, 2, "Down should decrease by Step")
+		assert(pressKey(Enum.KeyCode.Right), "could not press Right on slider")
+		expectSliderValue(45, 3, 3, "Right should increase by Step")
+		assert(pressKey(Enum.KeyCode.Up), "could not press Up on slider")
+		expectSliderValue(50, 4, 4, "Up should increase by Step")
+
+		-- Page keys move 10 * Step; clamp and equal writes stay silent.
+		focusSlider:Set(25)
+		expectSliderValue(25, 4, 5, "programmatic Set should notify OnChanged without Callback")
+		assert(pressKey(Enum.KeyCode.PageUp), "could not press PageUp on slider")
+		expectSliderValue(75, 5, 6, "PageUp should increase by 10 * Step")
+		assert(pressKey(Enum.KeyCode.PageDown), "could not press PageDown on slider")
+		expectSliderValue(25, 6, 7, "PageDown should decrease by 10 * Step")
+		assert(pressKey(Enum.KeyCode.PageDown), "could not press PageDown to clamp on slider")
+		expectSliderValue(0, 7, 8, "PageDown should clamp to Min")
+		assert(pressKey(Enum.KeyCode.PageDown), "could not press PageDown at Min on slider")
+		expectSliderValue(0, 7, 8, "PageDown at Min should be silent")
+		assert(pressKey(Enum.KeyCode.PageUp), "could not press PageUp from Min on slider")
+		expectSliderValue(50, 8, 9, "PageUp should increase by 10 * Step from Min")
+
+		-- Home/End hit exact limits; repeated and out-of-range keys are silent.
+		assert(pressKey(Enum.KeyCode.Home), "could not press Home on slider")
+		expectSliderValue(0, 9, 10, "Home should go to Min")
+		assert(pressKey(Enum.KeyCode.Home), "could not press Home at Min on slider")
+		expectSliderValue(0, 9, 10, "Home at Min should be silent")
+		assert(pressKey(Enum.KeyCode.Left), "could not press Left at Min on slider")
+		expectSliderValue(0, 9, 10, "Left at Min should clamp silently")
+		assert(pressKey(Enum.KeyCode.Down), "could not press Down at Min on slider")
+		expectSliderValue(0, 9, 10, "Down at Min should clamp silently")
+		assert(pressKey(Enum.KeyCode.PageDown), "could not press PageDown at Min on slider")
+		expectSliderValue(0, 9, 10, "PageDown at Min should clamp silently")
+		assert(pressKey(Enum.KeyCode.End), "could not press End on slider")
+		expectSliderValue(100, 10, 11, "End should go to Max")
+		assert(pressKey(Enum.KeyCode.End), "could not press End at Max on slider")
+		expectSliderValue(100, 10, 11, "End at Max should be silent")
+		assert(pressKey(Enum.KeyCode.Right), "could not press Right at Max on slider")
+		expectSliderValue(100, 10, 11, "Right at Max should clamp silently")
+		assert(pressKey(Enum.KeyCode.Up), "could not press Up at Max on slider")
+		expectSliderValue(100, 10, 11, "Up at Max should clamp silently")
+		assert(pressKey(Enum.KeyCode.PageUp), "could not press PageUp at Max on slider")
+		expectSliderValue(100, 10, 11, "PageUp at Max should clamp silently")
+		assert(pressKey(Enum.KeyCode.Left), "could not press Left from Max on slider")
+		expectSliderValue(95, 11, 12, "Left from Max should step down")
+		assert(pressKey(Enum.KeyCode.Down), "could not press Down from Max on slider")
+		expectSliderValue(90, 12, 13, "Down should step down again")
+
+		-- Raw off-grid flag values snap before stepping; next write syncs everything.
+		focusWin:SetFlag("smoke_focus_slider", 23)
+		assert(focusWin:GetFlag("smoke_focus_slider") == 23, "raw flag write should be visible before keyboard snap")
+		assert(focusSlider.Get() == 25, "slider should display snapped value for raw flag")
+		assert(sliderHits == 12 and sliderChanges == 14, "raw flag write should only notify OnChanged once")
+		assertSliderSynced(focusSlider, 25, 0, 100, "25%", "snapped display for raw flag")
+		assert(pressKey(Enum.KeyCode.Right), "could not press Right after raw flag write")
+		expectSliderValue(30, 13, 15, "Right should snap raw value to 30")
+
+		-- Return/KeypadEnter/Space are safe no-ops on a focused slider.
+		for _, key in ipairs({ Enum.KeyCode.Return, Enum.KeyCode.KeypadEnter, Enum.KeyCode.Space }) do
+			assert(pressKey(key), "could not press activation key on focused slider")
+			assert(focusWin._fCur == focusSliderItem, "activation key on slider should keep focus")
+			assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == focusSlider.Instance, "activation key on slider should keep ring")
+			expectSliderValue(30, 13, 15, "activation key on slider should be a safe no-op")
+		end
+
+		-- Slider keys only apply while the slider is the focused item.
+		focusWin:_SetFocus(focusButtonItem)
+		assert(pressKey(Enum.KeyCode.Right), "could not press Right while button focused")
+		expectSliderValue(30, 13, 15, "slider keys should not fire while another item is focused")
+		assert(focusWin._fCur == focusButtonItem, "button should keep focus after Right")
+
+		-- Escape with slider focused clears focus/ring without closing; Escape with no focus is inert.
+		focusWin:_SetFocus(focusSliderItem)
+		assert(focusWin._fCur == focusSliderItem and focusWin._fStroke.Parent == focusSlider.Instance, "slider should be focused before Escape")
+		assert(pressKey(Enum.KeyCode.Escape), "could not press Escape on focused slider")
+		assert(focusWin._fCur == nil, "Escape should clear slider focus")
+		assert(focusWin._fStroke.Enabled == false and focusWin._fStroke.Parent == focusWin.Root, "Escape should reset slider focus ring")
+		assert(focusWin:IsOpen() == true and focusWin.Root.Visible == true, "Escape on slider must not close window")
+		expectSliderValue(30, 13, 15, "Escape on slider must not change value or callbacks")
+
+		focusWin:_BlurFocus()
+		assert(focusWin._fCur == nil, "focus should be empty before no-focus Escape")
+		assert(pressKey(Enum.KeyCode.Escape), "could not press Escape with no focus")
+		assert(focusWin._fCur == nil and focusWin._fStroke.Enabled == false and focusWin._fStroke.Parent == focusWin.Root, "Escape without focus should keep ring hidden")
+		assert(focusWin:IsOpen() == true and focusWin.Root.Visible == true, "Escape without focus must not close window")
+		expectSliderValue(30, 13, 15, "Escape without focus must not change slider")
+
+		-- Destroying focused controls (including Slider) clears focus and ring.
+		local tempButton = openSection:Button({ Title = "Temp Button", Callback = function() end })
+		local tempSlider = openSection:Slider({ Title = "Temp Slider", Min = 0, Max = 10, Step = 1, Default = 5 })
+		local tempButtonVisual = tempButton.Instance
+		local tempSliderVisual = tempSlider.Instance
+		local tempItem = focusItemFor(tempButtonVisual)
 		assert(tempItem ~= nil, "temporary button should register for focus")
+		local tempSliderItem = focusItemFor(tempSliderVisual)
+		assert(tempSliderItem ~= nil, "temporary slider should register for focus")
+		focusWin:_SetFocus(tempSliderItem)
+		assert(focusWin._fCur == tempSliderItem, "temporary slider should accept focus")
+		assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == tempSliderVisual, "temporary slider should receive focus ring")
+		tempSlider:Destroy()
+		assert(focusWin._fCur == nil, "destroying focused slider should clear focus")
+		assert(focusWin._fStroke.Enabled == false and focusWin._fStroke.Parent == focusWin.Root, "destroying focused slider should reset ring to root")
+		assert(focusItemFor(tempSliderVisual) == nil, "destroying slider should remove its focus registration")
 		focusWin:_SetFocus(tempItem)
-		assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == tempButton.Instance, "temporary button should receive focus ring")
+		assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == tempButtonVisual, "temporary button should receive focus ring")
 		tempButton:Destroy()
 		assert(focusWin._fCur == nil, "destroying focused item should clear focus")
 		assert(focusWin._fStroke.Enabled == false and focusWin._fStroke.Parent == focusWin.Root, "destroying focused item should reset ring to root")
+		assert(focusItemFor(tempButtonVisual) == nil and focusItemFor(tempSliderVisual) == nil, "destroyed temp controls should leave no focus registrations")
+		assert(#focusWin._fItems == 10, "destroying temp controls should restore focus registry count")
+
+		-- Destroying a focused Section header removes its focus registration and clears the ring.
+		local tempSection = tabOne:Section({ Title = "Temp Section", Opened = true, Columns = 1 })
+		local tempHeaderItem = focusItemFor(tempSection.Header)
+		assert(tempHeaderItem ~= nil, "temporary section header should register for focus")
+		assert(#focusWin._fItems == 11, "temporary section header should increase focus registry count")
+		focusWin:_SetFocus(tempHeaderItem)
+		assert(focusWin._fCur == tempHeaderItem, "temporary section header should accept focus")
+		assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == tempSection.Header, "temporary section header should receive focus ring")
 		tempSection:Destroy()
+		assert(focusWin._fCur == nil, "destroying focused section header should clear focus")
+		assert(focusWin._fStroke.Enabled == false and focusWin._fStroke.Parent == focusWin.Root, "destroying focused section should reset ring to root")
+		assert(focusItemFor(tempSection.Header) == nil, "destroying section should remove its header focus registration")
+		for _, item in ipairs(focusWin._fItems) do
+			assert(item ~= tempHeaderItem, "destroyed section header item should leave focus registry")
+		end
+		assert(#focusWin._fItems == 10, "destroying temp section should restore focus registry count")
 
 		-- Open overlays/popovers blur and suspend keyboard focus.
 		local dropdownButton = findControlButton(focusDropdown, "DropdownButton")
@@ -1212,6 +1393,14 @@ local ok, result = xpcall(function()
 		assert(focusWin._fCur == nil, "opening overlay should blur focus")
 		focusWin:_HandleFocusInput({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = Enum.KeyCode.Tab })
 		assert(focusWin._fCur == nil, "keyboard focus should be suspended while overlay is open")
+		focusWin:_SetFocus(focusSliderItem)
+		local overlayValue = focusSlider.Get()
+		local overlayHits = sliderHits
+		local overlayChanges = sliderChanges
+		assert(pressKey(Enum.KeyCode.Right), "could not press Right while overlay is open")
+		assert(focusWin._fCur == nil, "overlay guard should blur focused slider")
+		assert(focusWin._fStroke.Enabled == false and focusWin._fStroke.Parent == focusWin.Root, "overlay guard should hide slider ring")
+		expectSliderValue(overlayValue, overlayHits, overlayChanges, "overlay guard should block slider keys")
 		focusWin.Overlay:Close()
 
 		local colorButton = findControlButton(focusColor, "ColorSwatch")
@@ -1232,6 +1421,14 @@ local ok, result = xpcall(function()
 		assert(focusDialog.Instance.Parent ~= nil, "focus dialog should be visible")
 		focusWin:_HandleFocusInput({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = Enum.KeyCode.Tab })
 		assert(focusWin._fCur == nil, "dialog should block keyboard focus behind it")
+		focusWin:_SetFocus(focusSliderItem)
+		local dialogValue = focusSlider.Get()
+		local dialogHits = sliderHits
+		local dialogChanges = sliderChanges
+		assert(pressKey(Enum.KeyCode.Right), "could not press Right while dialog is open")
+		assert(focusWin._fCur == nil, "dialog guard should blur focused slider")
+		assert(focusWin._fStroke.Enabled == false and focusWin._fStroke.Parent == focusWin.Root, "dialog guard should hide slider ring")
+		expectSliderValue(dialogValue, dialogHits, dialogChanges, "dialog guard should block slider keys")
 		focusDialog:Close()
 		local escapeDialog = Frequency:Dialog({
 			Title = "Escape Focus Dialog",
@@ -1239,8 +1436,12 @@ local ok, result = xpcall(function()
 			Buttons = { { Title = "OK" } },
 		})
 		assert(escapeDialog.Instance.Parent ~= nil, "escape dialog should be visible")
+		focusWin:_SetFocus(focusSliderItem)
 		assert(pressKey(Enum.KeyCode.Escape), "could not press Escape on focus dialog")
 		assert(escapeDialog.Instance.Parent == nil, "Escape should still close Dialog")
+		assert(focusWin._fCur == nil, "Escape with dialog open should blur the focused slider")
+		assert(focusWin:IsOpen() == true, "Escape closing dialog must not close the window")
+		expectSliderValue(dialogValue, dialogHits, dialogChanges, "Escape closing dialog must not change slider")
 
 		-- TextBox focus isolates keyboard; Escape still clears Search.
 		local searchBox = focusWin.Sidebar and focusWin.Sidebar.SearchBox
@@ -1253,6 +1454,14 @@ local ok, result = xpcall(function()
 			focusWin:_SetFocus(focusButtonItem)
 			assert(pressKey(Enum.KeyCode.Tab), "could not press Tab while textbox focused")
 			assert(focusWin._fCur == nil, "focused TextBox should isolate keyboard focus")
+			focusWin:_SetFocus(focusSliderItem)
+			local textboxValue = focusSlider.Get()
+			local textboxHits = sliderHits
+			local textboxChanges = sliderChanges
+			assert(pressKey(Enum.KeyCode.Right), "could not press Right while textbox focused")
+			assert(focusWin._fCur == nil, "focused TextBox should isolate slider focus")
+			assert(focusWin._fStroke.Enabled == false and focusWin._fStroke.Parent == focusWin.Root, "focused TextBox should hide slider ring")
+			expectSliderValue(textboxValue, textboxHits, textboxChanges, "focused TextBox should block slider keys")
 			searchBox:ReleaseFocus()
 			task.wait(0.05)
 			searchBox.Text = "zzz"
@@ -1285,6 +1494,26 @@ local ok, result = xpcall(function()
 			end
 		end
 
+		-- KeyCapture also suppresses slider navigation, focus keys and ring changes.
+		focusWin:_SetFocus(focusSliderItem)
+		local captureValue = focusSlider.Get()
+		local captureHits = sliderHits
+		local captureChanges = sliderChanges
+		for _, key in ipairs({ Enum.KeyCode.Tab, Enum.KeyCode.Right, Enum.KeyCode.PageUp, Enum.KeyCode.Home }) do
+			if not focusWin.CapturingKey then
+				assert(activateButton(keybindButton), "could not start keybind capture for slider guard")
+			end
+			assert(focusWin.CapturingKey == true, "keybind capture should be active for slider guard")
+			assert(pressKey(key), "could not press key during keybind capture for slider guard")
+			assert(focusWin._fCur == focusSliderItem, "KeyCapture should preserve slider focus")
+			assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == focusSlider.Instance, "KeyCapture should preserve slider ring")
+			expectSliderValue(captureValue, captureHits, captureChanges, "KeyCapture should suppress slider keys")
+			if focusWin.CapturingKey then
+				assert(pressKey(Enum.KeyCode.Escape), "could not cancel keybind capture after slider guard")
+				assert(focusWin.CapturingKey == false, "Escape should cancel keybind capture after slider guard")
+			end
+		end
+
 		-- ToggleKey has precedence over focus activation.
 		focusWin:_SetFocus(focusButtonItem)
 		local beforeToggleKey = buttonHits
@@ -1293,6 +1522,20 @@ local ok, result = xpcall(function()
 		assert(focusWin:IsOpen() == false, "ToggleKey should close window instead of activating focused item")
 		assert(focusWin._fCur == nil, "closing window should blur focus")
 		assert(buttonHits == beforeToggleKey, "ToggleKey should preempt keyboard activation")
+		focusWin:Open()
+		focusWin:SetToggleKey(false)
+
+		-- ToggleKey also preempts slider key adjustments and ring handling.
+		focusWin:_SetFocus(focusSliderItem)
+		local toggleValue = focusSlider.Get()
+		local toggleHits = sliderHits
+		local toggleChanges = sliderChanges
+		focusWin:SetToggleKey(Enum.KeyCode.Right)
+		assert(pressKey(Enum.KeyCode.Right), "could not press ToggleKey Right on focused slider")
+		assert(focusWin:IsOpen() == false, "ToggleKey Right should close window instead of stepping slider")
+		assert(focusWin._fCur == nil, "closing via ToggleKey should blur focused slider")
+		assert(focusWin._fStroke.Enabled == false and focusWin._fStroke.Parent == focusWin.Root, "closing via ToggleKey should hide slider ring")
+		expectSliderValue(toggleValue, toggleHits, toggleChanges, "ToggleKey should preempt slider key adjustment")
 		focusWin:Open()
 		focusWin:SetToggleKey(false)
 

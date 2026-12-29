@@ -245,14 +245,16 @@ Idempotente. Encerra tweens e arrasto, destrói o overlay, todas as abas e seç�
 
 ### Foco e teclado (PC)
 
-Controles com foco por teclado registram-se na ordem de criação da janela. A navegação usa apenas a janela ativa (a última aberta por `Open()`; fechar a janela ativa limpa o foco). A ordem inclui o botão de cada aba na sidebar, o cabeçalho de cada seção e os controles `Button` e `Toggle` visíveis; abas não selecionadas, seções recolhidas, itens invisíveis, removidos ou destruídos ficam fora do ciclo.
+Controles com foco por teclado registram-se na ordem de criação da janela. A navegação usa apenas a janela ativa (a última aberta por `Open()`; fechar a janela ativa limpa o foco). A ordem inclui o botão de cada aba na sidebar, o cabeçalho de cada seção e os controles `Button`, `Toggle` e `Slider` visíveis; abas não selecionadas, seções recolhidas, itens invisíveis, removidos ou destruídos ficam fora do ciclo.
 
 - `Tab` avança para o próximo controle focado; `Tab` com `LeftShift` ou `RightShift` pressionado retrocede. Sem foco atual, `Tab` vai ao primeiro item e `Shift+Tab` ao último; a navegação é circular e lista vazia limpa o foco.
-- `Return`, `KeypadEnter` e `Space` ativam o item focado pelo mesmo caminho do clique (`Activated`), preservando `Callback`, `State:Set`, `OnChanged` e `Util.safeCall`.
+- `Return`, `KeypadEnter` e `Space` ativam o item focado pelo mesmo caminho do clique (`Activated`), preservando `Callback`, `State:Set`, `OnChanged` e `Util.safeCall`. Em `Slider`, essas três teclas não ativam o controle (no-op seguro: não alteram o valor nem chamam `Callback`).
+- `Slider` focado é operado por teclado: `Left`/`Down` diminuem 1 `Step`; `Right`/`Up` aumentam 1 `Step`; `PageDown`/`PageUp` diminuem/aumentam `10 * Step`; `Home`/`End` vão a `Min`/`Max`. O ajuste passa por `clamp`/`snap` conforme `Min`, `Max` e `Step` e usa o mesmo caminho de estado do arrasto (`State:Set` → `Store`/flag, `OnChanged`, `Callback` quando o valor muda).
 - O foco é desenhado por um único `UIStroke` compartilhado por janela (`Thickness = 2`, cor `theme.FocusRing`), reposicionado entre os controles sem alterar layout.
-- Conflitos: `ToggleKey` tem precedência sobre o foco (se a tecla for o `ToggleKey` da janela, executa `Toggle()` e não navega/ativa); `KeyCapture` ativo/consumido suprime Tab/Enter/Espaço; `ToggleKey` e `KeyCapture` seguem os guards globais existentes. Com `UserInputService:GetFocusedTextBox() ~= nil`, `Layer.hasDialog()` verdadeiro ou `window.Overlay:IsOpen()` verdadeiro, o foco é limpo e a entrada é ignorada sem navegar/ativar. Escape não é tratado pelo foco (Layer/Search/KeyCapture continuam donos).
+- Conflitos: `ToggleKey` tem precedência sobre o foco (se a tecla for o `ToggleKey` da janela, executa `Toggle()` e não navega/ativa/ajusta); `KeyCapture` ativo/consumido suprime a entrada do foco (Tab, Enter/Espaço, teclado do Slider e Escape); `ToggleKey` e `KeyCapture` seguem os guards globais existentes. Com `UserInputService:GetFocusedTextBox() ~= nil`, `Layer.hasDialog()` verdadeiro ou `window.Overlay:IsOpen()` verdadeiro, o foco é limpo e a entrada é ignorada sem navegar/ativar/ajustar.
+- `Escape` limpa o foco (desliga o anel) da janela ativa sem fechar a janela. `ToggleKey` mantém a precedência (se Escape for o `ToggleKey` da janela, executa `Toggle()`); `KeyCapture` ativo/consumido suprime a entrada; com `TextBox` focado, `Layer.hasDialog()` ou `window.Overlay:IsOpen()`, o foco é limpo e a entrada é ignorada, então Escape continua com Layer/Search/KeyCapture.
 - `Window:SelectTab()` valida o foco (um controle da aba anterior, agora oculto, perde o foco; o botão da aba na sidebar permanece se visível). `Section:SetOpen(false)` valida o foco após esconder o Body. `Close()` e `Destroy()` limpam o foco; `Destroy` de um controle remove seu registro e limpa o foco se era o atual. `Overlay:Open()` limpa o foco antes de abrir o popover.
-- Fora do ciclo nesta fase (P1-1c): `CloseButton`, `OpenButton`, `Dropdown`, `ColorPicker`, resultados de busca, botões de `Dialog`, `Notify`, `Input`, `Keybind` e `Slider`. Não há restauração automática de foco entre múltiplas janelas nem foco por clique; gamepad/console/D-pad não são suportados.
+- Fora do ciclo: `CloseButton`, `OpenButton`, `Dropdown`, `ColorPicker`, resultados de busca, botões de `Dialog`, `Notify`, `Input` e `Keybind`. Não há restauração automática de foco entre múltiplas janelas nem foco por clique; gamepad/console/D-pad não são suportados.
 
 ### Abas
 
@@ -576,7 +578,7 @@ toggle:Set(true)
 
 ### Slider
 
-Trilho arrastável (140 px) com preenchimento e knob em `Accent` e rótulo de valor com `Suffix`.
+Trilho arrastável (140 px) com preenchimento e knob em `Accent` e rótulo de valor com `Suffix`. Participa do foco por teclado (PC) com o anel `FocusRing`.
 
 | Config | Tipo | Padrão | Descrição |
 | --- | --- | --- | --- |
@@ -588,9 +590,11 @@ Trilho arrastável (140 px) com preenchimento e knob em `Accent` e rótulo de va
 | `Step` | number | `1` | Passo de arredondamento (não finito ou `<= 0` → `1`). |
 | `Suffix` | string | `""` | Texto colado ao valor exibido (ex.: `"m"`, `"%"`). Convertido com `tostring`. |
 | `Flag` | string? | `nil` | Flag no store. |
-| `Callback` | function? | `nil` | `Callback(value: number)` a cada mudança de valor durante o arrasto do usuário. |
+| `Callback` | function? | `nil` | `Callback(value: number)` a cada mudança de valor durante o arrasto ou operação por teclado do usuário. |
 
 O rótulo usa `formatNumber`: até 3 casas decimais, sem zeros à direita (`200` → `200`, `12.5` → `12.5`).
+
+Teclado (PC): com o `Slider` focado, `Left`/`Down` diminuem 1 `Step`; `Right`/`Up` aumentam 1 `Step`; `PageDown`/`PageUp` diminuem/aumentam `10 * Step`; `Home`/`End` vão a `Min`/`Max`. Todo ajuste passa por `clamp`/`snap` conforme `Min`, `Max` e `Step` e atualiza pelo mesmo caminho do arrasto (`State:Set` → `Store`/flag, `OnChanged`, `Callback` quando o valor muda). `Return`, `KeypadEnter` e `Space` não ativam o `Slider` (no-op seguro: não alteram o valor nem chamam `Callback`).
 
 Handle:
 
@@ -928,7 +932,7 @@ Comportamento:
 - Fecha por: clique fora (scrim), `window:Close()`, `window:SelectTab(...)`, colapso de seção, `window:Destroy()`, `Overlay:Destroy()` e `handle.Close()`. Abrir outro popover fecha o anterior (disparando o `OnClose` do anterior).
 - `OnClose` é chamado depois da limpeza; quem abriu o popover é responsável por destruir o `Content` (Dropdown e ColorPicker fazem isso no próprio `OnClose`).
 - Abrir um popover fecha o anterior antes de validar o novo; se a validação falhar, retorna `nil`.
-- `Overlay:Open()` limpa o foco da janela antes de abrir o popover; enquanto `IsOpen()` for verdadeiro, a navegação/ativação por teclado do foco é suspensa e limpa. Controles internos de popovers (Dropdown/ColorPicker) ficam para P1-1c.
+- `Overlay:Open()` limpa o foco da janela antes de abrir o popover; enquanto `IsOpen()` for verdadeiro, a navegação/ativação por teclado do foco é suspensa e limpa. Controles internos de popovers (Dropdown/ColorPicker) continuam fora do foco por teclado.
 
 ---
 
