@@ -74,7 +74,10 @@ function Store:Set(flag, value)
 	local flags = self._flags
 	local currentRaw = flags[flag]
 	local nextRaw = wrap(value)
-	if Util.deepEqual(currentRaw, nextRaw) then
+	if rawequal(currentRaw, nextRaw) then
+		return false
+	end
+	if currentRaw ~= NONE and nextRaw ~= NONE and Util.deepEqual(currentRaw, nextRaw) then
 		return false
 	end
 	flags[flag] = nextRaw

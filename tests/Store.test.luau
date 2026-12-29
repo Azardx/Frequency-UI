@@ -95,6 +95,57 @@ Test.case("store tombstones nil values so cleared flags survive snapshots", func
 	Test.truthy(copied:Has("key"))
 end)
 
+Test.case("store distinguishes empty tables from nil tombstones", function()
+	local s = Store.new()
+	local flagSeen, allSeen = {}, {}
+	s:OnFlag("bag", function(value, old)
+		flagSeen[#flagSeen + 1] = { value = value, old = old }
+	end)
+	s:OnChanged(function(flag, value, old)
+		allSeen[#allSeen + 1] = { flag = flag, value = value, old = old }
+	end)
+
+	-- tombstone -> {}
+	Test.truthy(s:Set("bag", nil))
+	Test.equal(s:Get("bag"), nil)
+	Test.truthy(s:Has("bag"))
+	Test.equal(s:All().bag, Util.NONE)
+	Test.truthy(s:Set("bag", {}))
+	local first = s:Get("bag")
+	Test.truthy(type(first) == "table" and first ~= Util.NONE and next(first) == nil)
+	Test.equal(#flagSeen, 2)
+	Test.equal(flagSeen[2].old, nil)
+	Test.truthy(type(flagSeen[2].value) == "table" and flagSeen[2].value ~= Util.NONE)
+	Test.equal(#allSeen, 2)
+	Test.equal(allSeen[2].flag, "bag")
+	Test.equal(allSeen[2].old, nil)
+	Test.equal(allSeen[2].value, flagSeen[2].value)
+
+	-- {} -> tombstone
+	Test.truthy(s:Set("bag", nil))
+	Test.equal(s:Get("bag"), nil)
+	Test.truthy(s:Has("bag"))
+	Test.equal(s:All().bag, Util.NONE)
+	Test.equal(#flagSeen, 3)
+	Test.equal(flagSeen[3].value, nil)
+	Test.truthy(type(flagSeen[3].old) == "table" and flagSeen[3].old ~= Util.NONE)
+	Test.equal(#allSeen, 3)
+	Test.equal(allSeen[3].flag, "bag")
+	Test.equal(allSeen[3].value, nil)
+	Test.equal(allSeen[3].old, flagSeen[3].old)
+	Test.falsy(s:Set("bag", nil))
+	Test.equal(#flagSeen, 3); Test.equal(#allSeen, 3)
+
+	-- deep equality for ordinary tables and repeated empty tables stays silent
+	Test.truthy(s:Set("bag", {}))
+	Test.falsy(s:Set("bag", {}))
+	Test.truthy(s:Set("bag", { a = 1 }))
+	Test.falsy(s:Set("bag", { a = 1 }))
+	Test.truthy(s:Set("bag", { a = 2 }))
+	Test.equal(#flagSeen, 6); Test.equal(#allSeen, 6)
+	Test.equal(s:Get("bag").a, 2)
+end)
+
 Test.case("store queues reentrant writes in order", function()
 	local s = Store.new()
 	local events = {}
