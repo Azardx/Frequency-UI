@@ -144,11 +144,12 @@ function Slider(ctx, config)
 	local destroyed = false
 	local dragging = false
 	local activeType = nil
+	local dragInput = nil
 
 	local function currentValue()
 		local value = state:Get()
 		if isFiniteNumber(value) then
-			return value
+			return Util.snap(value, minValue, maxValue, stepValue)
 		end
 		return snapDefault
 	end
@@ -187,6 +188,7 @@ function Slider(ctx, config)
 	local function stopDrag()
 		dragging = false
 		activeType = nil
+		dragInput = nil
 		for index = 1, #dragConnections do
 			dragConnections[index]:Disconnect()
 		end
@@ -216,6 +218,7 @@ function Slider(ctx, config)
 		end
 		stopDrag()
 		activeType = inputType
+		dragInput = input
 		dragging = true
 		updateFromPosition(input.Position.X)
 		if destroyed or not dragging then
@@ -231,7 +234,7 @@ function Slider(ctx, config)
 			if activeType == Enum.UserInputType.MouseButton1 then
 				matches = changedInput.UserInputType == Enum.UserInputType.MouseMovement
 			else
-				matches = activeType == Enum.UserInputType.Touch and changedInput.UserInputType == Enum.UserInputType.Touch
+				matches = activeType == Enum.UserInputType.Touch and changedInput == dragInput
 			end
 			if matches then
 				updateFromPosition(changedInput.Position.X)
@@ -245,7 +248,7 @@ function Slider(ctx, config)
 			if activeType == Enum.UserInputType.MouseButton1 then
 				matches = endedInput.UserInputType == Enum.UserInputType.MouseButton1
 			else
-				matches = activeType == Enum.UserInputType.Touch and endedInput.UserInputType == Enum.UserInputType.Touch
+				matches = activeType == Enum.UserInputType.Touch and endedInput == dragInput
 			end
 			if matches then
 				stopDrag()

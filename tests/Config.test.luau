@@ -1,6 +1,7 @@
 -- tests/Config.test.luau
 local Test = require("Test")
 local Config = require("Core.Config")
+local Util = require("Core.Util")
 
 Test.case("config persists flags and named configs and reloads them", function()
 	local files = {}
@@ -99,6 +100,41 @@ Test.case("config persist returns false on circular flags without writing", func
 	Test.falsy(cfg:Persist())
 	Test.equal(written, 0)
 	Test.equal(files["Frequency/Cycle.json"], nil)
+end)
+
+Test.case("config deep copies nested flags and snapshots", function()
+	local mem = Config.new({})
+	local source = { nested = { list = { 1, 2 } } }
+	mem:SetFlags(source)
+	source.nested.list[1] = 99
+	Test.equal(mem:GetFlags().nested.list[1], 1)
+	local got = mem:GetFlags()
+	got.nested.list[1] = 42
+	Test.equal(mem:GetFlags().nested.list[1], 1)
+	local snapSource = { nested = { value = 1 } }
+	Test.truthy(mem:SaveConfig("p", snapSource))
+	snapSource.nested.value = 2
+	local loaded = mem:LoadConfig("p")
+	Test.equal(loaded.nested.value, 1)
+	loaded.nested.value = 7
+	Test.equal(mem:LoadConfig("p").nested.value, 1)
+end)
+
+Test.case("config roundtrips nil tombstones", function()
+	local files = {}
+	local fs = {
+		read = function(path) return files[path] end,
+		write = function(path, content) files[path] = content; return true end,
+	}
+	local cfg = Config.new({ folder = "Tomb", read = fs.read, write = fs.write })
+	cfg:SetFlags({ cleared = Util.NONE, kept = 1 })
+	Test.truthy(cfg:Persist())
+	Test.truthy(files["Frequency/Tomb.json"]:find('"__type":"Nil"', 1, true) ~= nil)
+	local reread = Config.new({ folder = "Tomb", read = fs.read, write = fs.write })
+	Test.truthy(reread:GetFlags().cleared == Util.NONE)
+	Test.equal(reread:GetFlags().kept, 1)
+	Test.truthy(reread:SaveConfig("p", { cleared = Util.NONE }))
+	Test.truthy(reread:LoadConfig("p").cleared == Util.NONE)
 end)
 
 Test.case("config copies snapshots, lists sorted names and roundtrips nested Color3", function()

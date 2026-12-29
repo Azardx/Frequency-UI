@@ -220,6 +220,7 @@ function Section:_Add(name, config)
 	if type(handle) ~= "table" or handle.Instance == nil then
 		return nil
 	end
+	Util.dualizeHandle(handle)
 
 	handle.Instance.Parent = self.Body
 	self._nextOrder = self._nextOrder + 1

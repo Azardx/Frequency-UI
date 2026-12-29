@@ -58,6 +58,27 @@ Test.case("bound state keeps stored false and ignores equal tables and Color3", 
 	Test.equal(hits, 2)
 end)
 
+Test.case("bound state detaches and falls back to local mode when store is destroyed", function()
+	local store = Store.new()
+	local st = State.new(store, "f", 1)
+	store:Destroy()
+	Test.truthy(st:Set(5))
+	Test.falsy(st:Set(5))
+	Test.equal(st:Get(), 5)
+	Test.equal(store:Get("f"), 1)
+end)
+
+Test.case("bound state treats cleared keybind values as nil", function()
+	local store = Store.new()
+	store:Set("key", "F")
+	local st = State.new(store, "key", "Default")
+	Test.equal(st:Get(), "F")
+	store:Set("key", nil)
+	Test.equal(st:Get(), nil)
+	st:Set("G")
+	Test.equal(store:Get("key"), "G")
+end)
+
 Test.case("unbound state fires listeners once per change and clears them on destroy", function()
 	local st = State.new(nil, nil, "a")
 	local seen = {}

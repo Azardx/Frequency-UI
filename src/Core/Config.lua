@@ -9,6 +9,9 @@ local function isFinite(value)
 end
 
 local function encodeValue(value, stack)
+	if value == Util.NONE then
+		return { __type = "Nil" }
+	end
 	if typeof(value) == "Color3" then
 		return { __type = "Color3", r = value.R, g = value.G, b = value.B }
 	end
@@ -30,6 +33,9 @@ end
 local function decodeValue(value)
 	local kind = type(value)
 	if kind == "table" then
+		if value.__type == "Nil" then
+			return true, Util.NONE
+		end
 		if value.__type == "Color3" then
 			local r, g, b = value.r, value.g, value.b
 			if isFinite(r) and isFinite(g) and isFinite(b)
@@ -113,7 +119,7 @@ function Config.new(opts)
 end
 
 function Config:GetFlags()
-	return Util.copy(self._flags)
+	return Util.deepCopy(self._flags)
 end
 
 function Config:SetFlags(flags)
@@ -121,7 +127,7 @@ function Config:SetFlags(flags)
 		self._flags = {}
 		return
 	end
-	self._flags = Util.copy(flags)
+	self._flags = Util.deepCopy(flags)
 end
 
 function Config:SaveConfig(name, flags)
@@ -131,7 +137,7 @@ function Config:SaveConfig(name, flags)
 	if typeof(flags) ~= "table" then
 		return false
 	end
-	self._configs[name] = Util.copy(flags)
+	self._configs[name] = Util.deepCopy(flags)
 	return true
 end
 
@@ -143,7 +149,7 @@ function Config:LoadConfig(name)
 	if typeof(snapshot) ~= "table" then
 		return nil
 	end
-	return Util.copy(snapshot)
+	return Util.deepCopy(snapshot)
 end
 
 function Config:ListConfigs()

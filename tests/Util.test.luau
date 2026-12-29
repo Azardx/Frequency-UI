@@ -84,6 +84,56 @@ Test.case("formatNumber trims, keyName, trim and contrast edges", function()
 	Test.near(bright.B, 14 / 255, 0.001)
 end)
 
+Test.case("roundTo rounds negative halves away from zero", function()
+	Test.equal(Util.roundTo(-1.25, 1), -1.3)
+	Test.equal(Util.roundTo(-1.24, 1), -1.2)
+	Test.equal(Util.roundTo(-0.5), -0.5)
+end)
+
+Test.case("deepCopy copies nested tables and preserves Color3 and NONE", function()
+	local color = Color3.new(0.2, 0.4, 0.6)
+	local src = { nested = { list = { 1, 2 } }, color = color, none = Util.NONE }
+	local copy = Util.deepCopy(src)
+	copy.nested.list[1] = 99
+	Test.equal(src.nested.list[1], 1)
+	Test.truthy(copy.nested ~= src.nested)
+	Test.equal(copy.color, color)
+	Test.truthy(copy.none == Util.NONE)
+	Test.equal(Util.deepCopy(5), 5)
+	Test.equal(Util.deepCopy("x"), "x")
+	Test.equal(Util.deepCopy(nil), nil)
+end)
+
+Test.case("deepCopy preserves cycles and alias identity", function()
+	local loop = { a = 1 }
+	loop.self = loop
+	local shared = { value = 2 }
+	local src = { first = shared, second = shared, loop = loop }
+	local copy = Util.deepCopy(src)
+	Test.truthy(copy.loop.self == copy.loop)
+	Test.truthy(copy.first == copy.second)
+	Test.truthy(copy.first ~= shared)
+end)
+
+Test.case("dualizeHandle supports dot and colon calls", function()
+	local handle = { Instance = {} }
+	local stored = "init"
+	handle.Get = function() return stored end
+	handle.Set = function(value) local old = stored; stored = value; return value ~= old end
+	handle.Add = function(a, b) return a + b end
+	Util.dualizeHandle(handle)
+	Util.dualizeHandle(handle)
+	Test.equal(handle.Get(), "init")
+	Test.equal(handle:Get(), "init")
+	Test.truthy(handle.Set("a"))
+	Test.truthy(handle:Set("b"))
+	Test.equal(handle:Get(), "b")
+	Test.falsy(handle:Set("b"))
+	Test.equal(handle.Get(), "b")
+	Test.equal(handle.Add(2, 3), 5)
+	Test.equal(handle:Add(2, 3), 5)
+end)
+
 Test.case("safeCall returns values and warns on errors", function()
 	local ok, sum, product = Util.safeCall(function(a, b) return a + b, a * b end, 2, 5)
 	Test.truthy(ok)

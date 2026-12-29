@@ -10,6 +10,7 @@ local cached = nil
 local stack = {}
 local connection = nil
 local destroyListeners = {}
+local keyCaptureDepth = 0
 
 local function isAlive(instance)
 	if instance == nil then
@@ -30,6 +31,15 @@ end
 
 local function onInputBegan(input, _gameProcessed)
 	if input == nil or input.KeyCode ~= Enum.KeyCode.Escape then
+		return
+	end
+	if keyCaptureDepth > 0 then
+		return
+	end
+	local ok, userInputService = pcall(function()
+		return game:GetService("UserInputService")
+	end)
+	if ok and userInputService ~= nil and userInputService:GetFocusedTextBox() ~= nil then
 		return
 	end
 	local top = stack[#stack]
@@ -116,6 +126,7 @@ function Layer.destroy()
 		end)
 	end
 	local listeners = destroyListeners
+	destroyListeners = {}
 	for index = 1, #listeners do
 		Util.safeCall(listeners[index])
 	end
@@ -144,6 +155,16 @@ function Layer.popDialog(dialog)
 	end
 	if #stack == 0 then
 		dropListener()
+	end
+end
+
+function Layer.pushKeyCapture()
+	keyCaptureDepth = keyCaptureDepth + 1
+end
+
+function Layer.popKeyCapture()
+	if keyCaptureDepth > 0 then
+		keyCaptureDepth = keyCaptureDepth - 1
 	end
 end
 

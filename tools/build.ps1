@@ -202,7 +202,12 @@ function Get-Prelude {
 		"`t`terror(`"module not found: `" .. name, 2)",
 		"`tend",
 		"`t__loaded[name] = true",
-		"`t__cache[name] = loader(__require)",
+		"`tlocal ok, result = pcall(loader, __require)",
+		"`tif not ok then",
+		"`t`t__loaded[name] = nil",
+		"`t`terror(result, 2)",
+		"`tend",
+		"`t__cache[name] = result",
 		"`treturn __cache[name]",
 		"end"
 	)
@@ -222,7 +227,52 @@ function Get-ModuleSources {
 
 $AliasAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 $DistRequirePattern = [regex]'__require\("([\w\.]+)"\)'
-$DistReservedPattern = [regex]'\b(_r|_m|_c|_l)\b'
+$DistReservedPattern = [regex]'\b(_r|_m|_c|_l|_[A-Z])\b'
+$DistAliases = [ordered]@{
+	"UDim2.new" = "_A"
+	"UDim2.fromOffset" = "_B"
+	"UDim2.fromScale" = "_C"
+	"Vector2.new" = "_D"
+	"Color3.fromRGB" = "_E"
+	"Enum.FontWeight" = "_F"
+	"Enum.TextXAlignment" = "_G"
+	"Enum.TextYAlignment" = "_H"
+	"Enum.TextTruncate" = "_I"
+	"Enum.AutomaticSize" = "_J"
+	"Enum.FillDirection" = "_K"
+	"Enum.SortOrder" = "_L"
+	"Enum.HorizontalAlignment" = "_M"
+	"Enum.VerticalAlignment" = "_N"
+	"Enum.EasingStyle" = "_O"
+	"Enum.EasingDirection" = "_P"
+	"table.insert" = "_Q"
+	"table.remove" = "_R"
+	"table.clear" = "_S"
+	"table.find" = "_T"
+	"table.concat" = "_U"
+	"math.floor" = "_V"
+	"math.max" = "_W"
+	"math.min" = "_X"
+	"math.huge" = "_Y"
+}
+
+function Get-DistAliasLine {
+	$names = @()
+	$defs = @()
+	foreach ($key in $DistAliases.Keys) {
+		$names += $DistAliases[$key]
+		$defs += $key
+	}
+	return "local " + ($names -join ",") + " = " + ($defs -join ",")
+}
+
+function Convert-DistAliases([string]$Source) {
+	foreach ($key in $DistAliases.Keys) {
+		$pattern = '(?<![\w.:])' + [regex]::Escape($key) + '(?![\w])'
+		$Source = [regex]::Replace($Source, $pattern, $DistAliases[$key])
+	}
+	return $Source
+}
 
 function Get-ModuleAlias([int]$Index) {
 	$n = $Index
@@ -249,6 +299,7 @@ function Get-ModuleAliasMap {
 
 function Get-DistPrelude {
 	$lines = @(
+		(Get-DistAliasLine),
 		"local _m = {}",
 		"local _c = {}",
 		"local _l = {}",
@@ -262,7 +313,12 @@ function Get-DistPrelude {
 		"`t`terror(`"module not found: `" .. n, 2)",
 		"`tend",
 		"`t_l[n] = true",
-		"`t_c[n] = f(_r)",
+		"`tlocal ok, r = pcall(f, _r)",
+		"`tif not ok then",
+		"`t`t_l[n] = nil",
+		"`t`terror(r, 2)",
+		"`tend",
+		"`t_c[n] = r",
 		"`treturn _c[n]",
 		"end"
 	)
@@ -295,7 +351,7 @@ function Get-DistModuleSources($AliasMap) {
 	foreach ($key in $Modules.Keys) {
 		$alias = $AliasMap[$key]
 		$withRequires = Rewrite-Requires $Modules[$key]
-		$body = (Replace-DistRequires $withRequires $AliasMap $key).TrimEnd("`n")
+		$body = (Convert-DistAliases (Replace-DistRequires $withRequires $AliasMap $key)).TrimEnd("`n")
 		[void]$sb.Append("`n_m[`"$alias`"] = function(_r)`n")
 		[void]$sb.Append($body)
 		[void]$sb.Append("`nend`n")
@@ -308,7 +364,7 @@ function Get-DistBody {
 	Add-Module "Init"
 	foreach ($key in $Modules.Keys) {
 		if ($DistReservedPattern.IsMatch($Modules[$key])) {
-			throw "Reserved dist bundle identifier (_r/_m/_c/_l) occurs in module '$key'"
+			throw "Reserved dist bundle identifier (_r/_m/_c/_l/_A.._Z) occurs in module '$key'"
 		}
 	}
 	$aliasMap = Get-ModuleAliasMap

@@ -1,4 +1,4 @@
-local Signal = require("Core.Signal")
+﻿local Signal = require("Core.Signal")
 local Util = require("Core.Util")
 
 local State = {}
@@ -16,7 +16,7 @@ function State.new(store, flag, default)
 		self._store = store
 		self._flag = flag
 		self._storeConnection = store:OnFlag(flag, function(value)
-			self:_apply(value)
+			self:_Apply(value)
 		end)
 		if store:Has(flag) then
 			self._value = store:Get(flag)
@@ -28,7 +28,16 @@ function State.new(store, flag, default)
 	return self
 end
 
-function State:_apply(value)
+function State:_Detach()
+	if self._storeConnection ~= nil then
+		self._storeConnection.Disconnect()
+		self._storeConnection = nil
+	end
+	self._store = nil
+	self._flag = nil
+end
+
+function State:_Apply(value)
 	if Util.deepEqual(self._value, value) then
 		return
 	end
@@ -42,8 +51,13 @@ function State:Get()
 end
 
 function State:Set(value)
-	if self._store ~= nil then
-		return self._store:Set(self._flag, value)
+	local store = self._store
+	if store ~= nil then
+		if store._destroyed then
+			self:_Detach()
+		else
+			return store:Set(self._flag, value)
+		end
 	end
 	if Util.deepEqual(self._value, value) then
 		return false
@@ -59,14 +73,7 @@ function State:OnChanged(fn)
 end
 
 function State:Destroy()
-	if self._store ~= nil then
-		if self._storeConnection ~= nil then
-			self._storeConnection.Disconnect()
-			self._storeConnection = nil
-		end
-		self._store = nil
-		self._flag = nil
-	end
+	self:_Detach()
 	if self._changed ~= nil then
 		self._changed:DisconnectAll()
 	end

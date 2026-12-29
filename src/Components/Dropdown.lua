@@ -170,7 +170,7 @@ local Dropdown = function(ctx, config)
 				break
 			end
 		end
-		label.Text = title ~= nil and title or tostring(value)
+		label.Text = title ~= nil and title or "Select…"
 	end
 
 	local function syncIndicators()
@@ -428,6 +428,9 @@ local Dropdown = function(ctx, config)
 
 	local function openPopover()
 		if destroyed then
+			return
+		end
+		if #items == 0 then
 			return
 		end
 		local overlay = ctx.Window ~= nil and ctx.Window.Overlay or nil

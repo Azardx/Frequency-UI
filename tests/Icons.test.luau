@@ -37,6 +37,7 @@ Test.case("spot check ids from upstream lucide source", function()
 end)
 
 Test.case("has, raw schemes and invalid input never error", function()
+	Icons.register({ pump = "rbxassetid://42" })
 	Test.truthy(Icons.has("house"))
 	Test.truthy(Icons.has("pump"))
 	Test.falsy(Icons.has("does-not-exist"))

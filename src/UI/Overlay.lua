@@ -76,6 +76,7 @@ function Overlay:_reposition(record)
 	if y + contentH > panelH then
 		y = anchorY - GAP - contentH
 	end
+	y = Util.clamp(y, 0, math.max(0, panelH - contentH))
 
 	content.Position = UDim2.fromOffset(x, y)
 end
@@ -115,7 +116,9 @@ function Overlay:Open(opts)
 		return nil
 	end
 	self:Close()
-	if self._destroyed then
+	if self._destroyed or self._current ~= nil then
+		-- Close() can run an onClose callback that opened another popover.
+		-- Abort instead of overwriting the newly opened record.
 		return nil
 	end
 
@@ -172,7 +175,14 @@ function Overlay:Open(opts)
 
 	content.ZIndex = CONTENT_ZINDEX
 	content.AnchorPoint = Vector2.new(0, 0)
-	content.Parent = frame
+	local okParent = pcall(function()
+		content.Parent = frame
+	end)
+	if not okParent or content.Parent ~= frame then
+		record.onClose = nil
+		self:_cleanup(record)
+		return nil
+	end
 
 	watch(anchor, "AbsolutePosition")
 	watch(anchor, "AbsoluteSize")
@@ -215,6 +225,9 @@ end
 function Overlay:Destroy()
 	self._destroyed = true
 	self:Close()
+	self._frame = nil
+	self._panel = nil
+	self._scale = nil
 end
 
 return Overlay

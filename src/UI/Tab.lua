@@ -243,9 +243,22 @@ function Tab.new(window, config)
 			end
 
 			if windowRef.SelectedTab == handle then
-				windowRef.SelectedTab = nil
-				if sidebar ~= nil and sidebar._destroyed ~= true and type(sidebar.SetActive) == "function" then
-					sidebar:SetActive(nil)
+				-- Select a remaining tab before destroying this tab's sections/scroller
+				-- so window state never points at the tab being destroyed.
+				local nextTab = windowRef.Tabs and windowRef.Tabs[1] or nil
+				if nextTab ~= nil and nextTab ~= handle and type(windowRef.SelectTab) == "function" then
+					windowRef:SelectTab(nextTab)
+					if windowRef.SelectedTab == handle then
+						windowRef.SelectedTab = nil
+						if sidebar ~= nil and sidebar._destroyed ~= true and type(sidebar.SetActive) == "function" then
+							sidebar:SetActive(nil)
+						end
+					end
+				else
+					windowRef.SelectedTab = nil
+					if sidebar ~= nil and sidebar._destroyed ~= true and type(sidebar.SetActive) == "function" then
+						sidebar:SetActive(nil)
+					end
 				end
 			end
 		end

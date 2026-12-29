@@ -20,7 +20,13 @@ function Host.get()
 	if ok and coreGui ~= nil then
 		return coreGui
 	end
-	return game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+	local okPlayerGui, playerGui = pcall(function()
+		return game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui", 5)
+	end)
+	if okPlayerGui and playerGui ~= nil then
+		return playerGui
+	end
+	error("Frequency UI: no GUI host available (gethui, CoreGui and PlayerGui unavailable)")
 end
 
 return Host

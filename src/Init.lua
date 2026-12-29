@@ -34,12 +34,12 @@ end
 
 function Frequency:Notify(config)
 	local theme = self.theme or Theme.new("Carbon")
-	return Notify.show(config, theme, self.lowPower)
+	return Util.dualizeHandle(Notify.show(config, theme, self.lowPower))
 end
 
 function Frequency:Dialog(config)
 	local theme = self.theme or Theme.new("Carbon")
-	return Dialog.show(config, theme, self.lowPower)
+	return Util.dualizeHandle(Dialog.show(config, theme, self.lowPower))
 end
 
 function Frequency:RegisterIcons(map)

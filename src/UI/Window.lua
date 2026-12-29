@@ -420,6 +420,8 @@ function Window.new(config)
 		_persistGeneration = 0,
 		_persistDirty = false,
 		_storeConn = nil,
+		_cameraConn = nil,
+		_cameraSignalConn = nil,
 		_closeButton = closeButton,
 		_uis = nil,
 		_onOpen = Signal.new(),
@@ -488,12 +490,14 @@ function Window.new(config)
 		window:Toggle()
 	end))
 
-	local camera = workspace.CurrentCamera
-	if camera ~= nil then
-		window:_Track(camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-			window:_ApplyFit(false)
-		end))
-	end
+	window:_BindCamera()
+	window._cameraConn = window:_Track(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+		if window._destroyed then
+			return
+		end
+		window:_BindCamera()
+		window:_ApplyFit(false)
+	end))
 
 	if cfg ~= nil then
 		window._storeConn = store:OnChanged(function()
@@ -584,6 +588,29 @@ function Window:_CancelTween()
 	end
 end
 
+function Window:_BindCamera()
+	if self._cameraSignalConn ~= nil then
+		self._cameraSignalConn:Disconnect()
+		self._cameraSignalConn = nil
+	end
+	local camera = workspace.CurrentCamera
+	if camera == nil then
+		return
+	end
+	local ok, signal = pcall(function()
+		return camera:GetPropertyChangedSignal("ViewportSize")
+	end)
+	if not ok or signal == nil then
+		return
+	end
+	self._cameraSignalConn = signal:Connect(function()
+		if self._destroyed then
+			return
+		end
+		self:_ApplyFit(false)
+	end)
+end
+
 function Window:_ApplyFit(center)
 	local fit = self:_ComputeFit()
 	self._baseFit = fit
@@ -649,6 +676,8 @@ function Window:_BeginDrag(input)
 	self:_EndDrag()
 	local rootPosition = self.Root.Position
 	self._drag = {
+		pointerType = inputType,
+		pointerInput = input,
 		pointerX = position.X,
 		pointerY = position.Y,
 		startX = rootPosition.X.Offset,
@@ -661,7 +690,15 @@ function Window:_BeginDrag(input)
 			return
 		end
 		local movedType = inputObject.UserInputType
-		if movedType ~= Enum.UserInputType.MouseMovement and movedType ~= Enum.UserInputType.Touch then
+		if drag.pointerType == Enum.UserInputType.MouseButton1 then
+			if movedType ~= Enum.UserInputType.MouseMovement then
+				return
+			end
+		elseif drag.pointerType == Enum.UserInputType.Touch then
+			if movedType ~= Enum.UserInputType.Touch or inputObject ~= drag.pointerInput then
+				return
+			end
+		else
 			return
 		end
 		local moved = inputObject.Position
@@ -671,8 +708,14 @@ function Window:_BeginDrag(input)
 		self.Root.Position = UDim2.fromOffset(x, y)
 	end)
 	local ended = self._uis.InputEnded:Connect(function(inputObject)
+		local drag = self._drag
+		if drag == nil then
+			return
+		end
 		local endedType = inputObject.UserInputType
-		if endedType == Enum.UserInputType.MouseButton1 or endedType == Enum.UserInputType.Touch then
+		local isMouseEnd = drag.pointerType == Enum.UserInputType.MouseButton1 and endedType == Enum.UserInputType.MouseButton1
+		local isTouchEnd = drag.pointerType == Enum.UserInputType.Touch and endedType == Enum.UserInputType.Touch and inputObject == drag.pointerInput
+		if isMouseEnd or isTouchEnd then
 			self:_EndDrag()
 		end
 	end)
@@ -730,6 +773,7 @@ function Window:Close()
 	end
 	self._open = false
 	self._closeToken = self._closeToken + 1
+	self:_EndDrag()
 	self.Overlay:Close()
 	if self._destroyed or self._open then
 		return
@@ -826,6 +870,10 @@ function Window:SelectTab(target)
 		return nil
 	end
 	if self.SelectedTab == tab then
+		-- Same-tab reselect is a no-op for tab state, but popovers must not linger.
+		if self.Overlay ~= nil then
+			self.Overlay:Close()
+		end
 		return tab
 	end
 
@@ -1013,6 +1061,12 @@ function Window:Destroy()
 		end
 	end
 	table.clear(connections)
+
+	if self._cameraSignalConn ~= nil then
+		self._cameraSignalConn:Disconnect()
+		self._cameraSignalConn = nil
+	end
+	self._cameraConn = nil
 
 	if self._storeConn ~= nil then
 		self._storeConn:Disconnect()

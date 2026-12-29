@@ -151,6 +151,10 @@ function OpenButton:SetVisible(visible)
 		return
 	end
 	local show = visible == true
+	if not show and self._drag ~= nil then
+		-- Cancel active drag without toggling the window on release.
+		self:_EndDrag()
+	end
 	button.Visible = show and (not self._onlyMobile or self._uis.TouchEnabled)
 end
 
@@ -183,6 +187,8 @@ function OpenButton:_BeginDrag(input)
 	local position = button.Position
 	self._drag = {
 		inputType = inputType,
+		pointerType = inputType,
+		pointerInput = input,
 		pointerX = pointer.X,
 		pointerY = pointer.Y,
 		startX = position.X.Offset,
@@ -207,7 +213,15 @@ function OpenButton:_OnPointerChanged(inputObject)
 		return
 	end
 	local movedType = inputObject.UserInputType
-	if movedType ~= Enum.UserInputType.MouseMovement and movedType ~= Enum.UserInputType.Touch then
+	if drag.pointerType == Enum.UserInputType.MouseButton1 then
+		if movedType ~= Enum.UserInputType.MouseMovement then
+			return
+		end
+	elseif drag.pointerType == Enum.UserInputType.Touch then
+		if movedType ~= Enum.UserInputType.Touch or inputObject ~= drag.pointerInput then
+			return
+		end
+	else
 		return
 	end
 	local button = self.Instance
@@ -253,7 +267,10 @@ function OpenButton:_OnPointerEnded(inputObject)
 	if drag == nil or self._destroyed then
 		return
 	end
-	if inputObject.UserInputType ~= drag.inputType then
+	local endedType = inputObject.UserInputType
+	local isMouseEnd = drag.pointerType == Enum.UserInputType.MouseButton1 and endedType == Enum.UserInputType.MouseButton1
+	local isTouchEnd = drag.pointerType == Enum.UserInputType.Touch and endedType == Enum.UserInputType.Touch and inputObject == drag.pointerInput
+	if not (isMouseEnd or isTouchEnd) then
 		return
 	end
 	local dragged = drag.dragged

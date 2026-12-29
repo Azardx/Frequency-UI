@@ -4,6 +4,7 @@ local Row = require("UI.Row")
 local State = require("Core.State")
 local Util = require("Core.Util")
 local New = require("Core.New")
+local Layer = require("Overlays.Layer")
 
 local Keybind = {}
 
@@ -50,6 +51,7 @@ function Keybind(ctx, config)
 
 	local destroyed = false
 	local capturing = false
+	local capturePushed = false
 	local captureConnection = nil
 	local connections = {}
 
@@ -85,6 +87,10 @@ function Keybind(ctx, config)
 			captureConnection:Disconnect()
 			captureConnection = nil
 		end
+		if capturePushed then
+			capturePushed = false
+			Layer.popKeyCapture()
+		end
 		if window ~= nil then
 			window.CapturingKey = false
 		end
@@ -102,6 +108,8 @@ function Keybind(ctx, config)
 		if window ~= nil then
 			window.CapturingKey = true
 		end
+		Layer.pushKeyCapture()
+		capturePushed = true
 		refresh()
 		local userInputService = game:GetService("UserInputService")
 		captureConnection = userInputService.InputBegan:Connect(function(input)

@@ -86,7 +86,7 @@ Para ver todos os componentes juntos, use o demo: [`examples/DemoHub.luau`](exam
 
 ## Componentes
 
-Todos os componentes são criados pelos construtores da seção (`section:Toggle{...}`, `section:Slider{...}`, …) e retornam um handle com `Instance` e `Destroy()`. Os interativos também têm `Get()`, `Set(v)` e `OnChanged(fn)` — chamados com **ponto** (`toggle.Set(true)`). Campos como `Title`, `Desc` e `Flag` são opcionais.
+Todos os componentes são criados pelos construtores da seção (`section:Toggle{...}`, `section:Slider{...}`, …) e retornam um handle com `Instance` e `Destroy()`. Os interativos também têm `Get()`, `Set(v)` e `OnChanged(fn)` — aceitam **ponto ou dois-pontos** (`toggle.Set(true)` / `toggle:Set(true)`). Campos como `Title`, `Desc` e `Flag` são opcionais.
 
 | Componente | O que faz | Config principal | Handle |
 | --- | --- | --- | --- |
@@ -95,7 +95,7 @@ Todos os componentes são criados pelos construtores da seção (`section:Toggle
 | `Slider` | Valor numérico arrastável com passo e sufixo | `Title`, `Desc?`, `Min=0`, `Max=100`, `Default=Min`, `Step=1`, `Suffix=""`, `Flag?`, `Callback(v)` | `Get()`, `Set(v)`, `OnChanged(fn)`, `Destroy()` |
 | `Dropdown` | Seleção única ou múltipla em popover; itens string ou `{Title, Desc?, Icon?, Value?}` | `Title`, `Desc?`, `Values`, `Default?`, `Multi=false`, `Flag?`, `Callback(v)` | `Get()`, `Set(v)`/`Select(v)`, `Refresh(values)`, `OnChanged(fn)`, `Destroy()` |
 | `Input` | Campo de texto de uma linha; confirma ao perder o foco (`FocusLost`) | `Title`, `Desc?`, `Default=""`, `Placeholder=""`, `Flag?`, `Callback(text)` | `Get()`, `Set(v)`, `OnChanged(fn)`, `Destroy()` |
-| `Keybind` | Captura a próxima tecla (`Esc` cancela, `Backspace`/`Delete` limpa) | `Title`, `Desc?`, `Default?`, `Flag?`, `Callback(name)` | `Get()`, `Set(v)`, `OnChanged(fn)`, `Destroy()` |
+| `Keybind` | Captura a próxima tecla (`Esc` cancela sem fechar diálogos abertos, `Backspace`/`Delete` limpa e o valor limpo persiste) | `Title`, `Desc?`, `Default?`, `Flag?`, `Callback(name)` | `Get()`, `Set(v)`, `OnChanged(fn)`, `Destroy()` |
 | `ColorPicker` | Amostra que abre popover com quadrado SV, faixa de matiz e hex | `Title`, `Desc?`, `Default=Color3`, `Flag?`, `Callback(color)` | `Get()`, `Set(color)`, `OnChanged(fn)`, `Destroy()` |
 | `ProgressBar` | Barra de progresso com rótulo opcional | `Title?`, `Value=0`, `Max=100` | `Get()`, `Set(v)`, `SetMax(max)`, `Destroy()` |
 | `Paragraph` | Texto com quebra de linha automática | `Title?`, `Desc?` | `Instance`, `Destroy()` |
@@ -142,7 +142,7 @@ window:LoadConfig("pvp")            -- faz merge no store; não chama Callback
 window:DeleteConfig("pvp")
 ```
 
-- **Arquivo:** `Frequency/<Folder>.json`, com `{"version": 1, "flags": {...}, "configs": {...}}`. `Color3` é gravado como `{"__type": "Color3", "r": ..., "g": ..., "b": ...}`.
+- **Arquivo:** `Frequency/<Folder>.json`, com `{"version": 1, "flags": {...}, "configs": {...}}`. `Color3` é gravado como `{"__type": "Color3", "r": ..., "g": ..., "b": ...}`; uma flag limpa (`nil`, ex.: Keybind apagado) é gravada como `{"__type": "Nil"}` e volta como `nil` ao carregar (não reverte para o `Default`). Snapshots e `GetFlags`/`SetFlags` copiam tabelas aninhadas em profundidade.
 - **Flags carregadas** valem como valor inicial dos elementos com `Flag` (têm prioridade sobre `Default`). Elementos sem `Flag` guardam estado local.
 - **Gravação:** mudanças de flag são gravadas com debounce de 0,4 s; `SaveConfig`/`DeleteConfig` gravam imediatamente; `window:Destroy()` grava pendências. A leitura/escrita usa `isfile`/`readfile`/`writefile` do executor dentro de `pcall`; sem essas funções, os snapshots funcionam só em memória.
 - **Tolerância:** entradas com tipo ou estrutura errada e `Color3` fora de `0..1` são ignoradas individualmente (o elemento usa o `Default`). Já um JSON malformado, incluindo um número fora do intervalo representável como `1e999`, invalida o **arquivo inteiro**: todas as flags e configs voltam aos padrões e nada do arquivo é aproveitado.

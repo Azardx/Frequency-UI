@@ -65,6 +65,7 @@ local ColorPicker = function(ctx, config)
 	local stateConnection = nil
 	local pendingColor = nil
 	local button = nil
+	local buttonConnection = nil
 
 	local function currentColor(value)
 		if value == nil then
@@ -102,6 +103,7 @@ local ColorPicker = function(ctx, config)
 			return
 		end
 		record.ActiveInput = nil
+		record.DragInput = nil
 		local connections = record.DragConnections
 		if connections == nil then
 			return
@@ -156,9 +158,11 @@ local ColorPicker = function(ctx, config)
 		end
 		local color = Color3.fromHSV(h, s, v)
 		pendingColor = color
-		local changed = state:Set(color)
+		local ok, changed = pcall(function()
+			return state:Set(color)
+		end)
 		pendingColor = nil
-		if destroyed then
+		if not ok or destroyed then
 			return
 		end
 		renderOpen(currentColor())
@@ -206,15 +210,7 @@ local ColorPicker = function(ctx, config)
 		end
 		stopDrag(record)
 		record.ActiveInput = inputType
-		if kind == "Hue" then
-			updateHue(record, input.Position)
-		else
-			updateSV(record, input.Position)
-		end
-		if destroyed or record.Released or record.ActiveInput ~= inputType then
-			stopDrag(record)
-			return
-		end
+		record.DragInput = input
 		local userInputService = game:GetService("UserInputService")
 		table.insert(record.DragConnections, userInputService.InputChanged:Connect(function(changedInput)
 			if destroyed or record.Released or record.ActiveInput == nil then
@@ -225,7 +221,7 @@ local ColorPicker = function(ctx, config)
 			if active == Enum.UserInputType.MouseButton1 then
 				matches = changedInput.UserInputType == Enum.UserInputType.MouseMovement
 			else
-				matches = active == Enum.UserInputType.Touch and changedInput.UserInputType == Enum.UserInputType.Touch
+				matches = active == Enum.UserInputType.Touch and changedInput == record.DragInput
 			end
 			if not matches then
 				return
@@ -248,12 +244,20 @@ local ColorPicker = function(ctx, config)
 			if active == Enum.UserInputType.MouseButton1 then
 				matches = endedInput.UserInputType == Enum.UserInputType.MouseButton1
 			else
-				matches = active == Enum.UserInputType.Touch and endedInput.UserInputType == Enum.UserInputType.Touch
+				matches = active == Enum.UserInputType.Touch and endedInput == record.DragInput
 			end
 			if matches then
 				stopDrag(record)
 			end
 		end))
+		if kind == "Hue" then
+			updateHue(record, input.Position)
+		else
+			updateSV(record, input.Position)
+		end
+		if destroyed or record.Released or record.ActiveInput ~= inputType then
+			stopDrag(record)
+		end
 	end
 
 	local function commitHex(record)
@@ -271,9 +275,11 @@ local ColorPicker = function(ctx, config)
 		end
 		h, s, v = color:ToHSV()
 		pendingColor = color
-		local changed = state:Set(color)
+		local ok, changed = pcall(function()
+			return state:Set(color)
+		end)
 		pendingColor = nil
-		if destroyed then
+		if not ok or destroyed then
 			return
 		end
 		local current = currentColor()
@@ -533,6 +539,7 @@ local ColorPicker = function(ctx, config)
 			HueHit = hueHit,
 			DragConnections = {},
 			ActiveInput = nil,
+			DragInput = nil,
 			Handle = nil,
 			Released = false,
 		}
@@ -627,7 +634,7 @@ local ColorPicker = function(ctx, config)
 			Thickness = 1,
 		}),
 	})
-	button.Activated:Connect(onButtonActivated)
+	buttonConnection = button.Activated:Connect(onButtonActivated)
 
 	stateConnection = state:OnChanged(function(value)
 		if destroyed then
@@ -675,6 +682,10 @@ local ColorPicker = function(ctx, config)
 		end
 		destroyed = true
 		closePopover()
+		if buttonConnection ~= nil then
+			buttonConnection:Disconnect()
+			buttonConnection = nil
+		end
 		if stateConnection ~= nil then
 			stateConnection:Disconnect()
 			stateConnection = nil

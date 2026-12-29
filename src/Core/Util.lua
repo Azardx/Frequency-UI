@@ -1,5 +1,8 @@
 local Util = {}
 
+-- Sentinel stored for flags that were explicitly set to nil (cleared keybinds).
+Util.NONE = {}
+
 function Util.clamp(value, min, max)
 	if value < min then
 		return min
@@ -11,6 +14,9 @@ end
 
 function Util.roundTo(value, decimals)
 	local multiplier = 10 ^ (decimals or 3)
+	if value < 0 then
+		return math.ceil(value * multiplier - 0.5) / multiplier
+	end
 	return math.floor(value * multiplier + 0.5) / multiplier
 end
 
@@ -74,6 +80,49 @@ function Util.copy(t)
 		result[key] = value
 	end
 	return result
+end
+
+function Util.deepCopy(value, seen)
+	if value == Util.NONE then
+		return Util.NONE
+	end
+	if typeof(value) == "Color3" then
+		return value
+	end
+	if type(value) ~= "table" then
+		return value
+	end
+	seen = seen or {}
+	local existing = seen[value]
+	if existing ~= nil then
+		return existing
+	end
+	local result = {}
+	seen[value] = result
+	for key, item in pairs(value) do
+		result[key] = Util.deepCopy(item, seen)
+	end
+	return result
+end
+
+local dualized = setmetatable({}, { __mode = "k" })
+
+function Util.dualizeHandle(handle)
+	if type(handle) ~= "table" or dualized[handle] then
+		return handle
+	end
+	dualized[handle] = true
+	for key, value in pairs(handle) do
+		if type(value) == "function" then
+			handle[key] = function(first, ...)
+				if first == handle then
+					return value(...)
+				end
+				return value(first, ...)
+			end
+		end
+	end
+	return handle
 end
 
 function Util.safeCall(fn, ...)

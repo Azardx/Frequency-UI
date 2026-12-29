@@ -35,17 +35,17 @@ Documentação em português; os textos internos da interface (placeholders como
   dialog:Close()
   ```
 
-- **Handles de componentes são closures**: chame com **ponto**:
+- **Handles de componentes** (retornados pelas fábricas da `Section` e por `Notify`/`Dialog`) aceitam **ponto ou dois-pontos** em todos os métodos:
 
   ```lua
-  toggle.Set(true)
+  toggle.Set(true)          -- forma recomendada
+  toggle:Set(true)          -- equivalente
   local value = toggle.Get()
   local conn = toggle.OnChanged(function(v) print(v) end)
   toggle.Destroy()
   ```
 
-  `Toggle` e `Slider` também aceitam dois-pontos em `Set` e `OnChanged` (`toggle:Set(true)`). Nos demais componentes use ponto: `handle.Set(v)` / `handle.OnChanged(fn)` / `handle.Get()`.
-  `toast.Dismiss()` e `handle.Close()` de popovers também são closures (ponto).
+  O mesmo vale para `toast.Dismiss()` / `toast:Dismiss()`, `dialog.Close()` / `dialog:Close()`, `openButton.SetVisible(false)` e os handles de popover (`handle.Close()`). `Window`, `Tab`, `Section` e `Overlay` continuam métodos de dois-pontos.
 
 ### Regra de callbacks
 
@@ -71,7 +71,7 @@ conn.Disconnect()
 - **Com `Flag`**: o valor vive no store da janela (`window.Store`). Se a flag já existir (por exemplo, carregada do arquivo via `Folder` ou definida antes com `SetFlag`), o elemento usa esse valor em vez de `Default`; caso contrário grava `Default` no store. `handle.Set`, `SetFlag` e `LoadConfig` mantêm o visual sincronizado, e elementos que compartilham a mesma `Flag` ficam sincronizados entre si.
 - **Sem `Flag`**: o estado é local ao elemento (`GetFlag` não o enxerga).
 - Valores de flag devem ser serializáveis: `boolean`, `number` finito, `string`, `Color3` e tabelas (arrays/mapas) desses valores. Funções e Instances não são suportadas (falham na serialização — veja [Persistência](#persistência-e-formato-do-arquivo)).
-- Dados inválidos no arquivo são descartados no carregamento (o elemento usa o `Default`; veja [Tolerância a dados inválidos](#tolerância-a-dados-inválidos)). Valores de tipo inesperado em flags não derrubam a UI: cada componente valida/coage o valor (Toggle usa `not not`, Slider ignora não-números, ColorPicker exige `Color3`, Input/Keybind convertem). O Dropdown valida contra `Values` em `Set`/`Select`/`Refresh`/`Default`; porém, um valor que já esteja no store (carregado do arquivo ou definido com `SetFlag`) é adotado como está por `State.new`, então `Get()` pode retornar um valor fora de `Values` (no modo único o rótulo mostra `tostring(value)`; no multi, a contagem).
+- Dados inválidos no arquivo são descartados no carregamento (o elemento usa o `Default`; veja [Tolerância a dados inválidos](#tolerância-a-dados-inválidos)). Valores de tipo inesperado em flags não derrubam a UI: cada componente valida/coage o valor (Toggle usa `not not`, Slider ignora não-números, ColorPicker exige `Color3`, Input/Keybind convertem). O Dropdown valida contra `Values` em `Set`/`Select`/`Refresh`/`Default`; porém, um valor que já esteja no store (carregado do arquivo ou definido com `SetFlag`) é adotado como está por `State.new`, então `Get()` pode retornar um valor fora de `Values` (no modo único o rótulo mostra `"Select…"` quando o valor não está em `Values`; no multi, a contagem). Limpar uma flag (por exemplo, um Keybind para `nil`) grava um marcador interno `Nil` no snapshot, de modo que o valor limpo continua `nil` após `LoadConfig`/recarregamento.
 
 ### Erros e limpeza
 
@@ -228,7 +228,7 @@ Cria uma aba (botão na sidebar + `ScrollingFrame` próprio). `config = { Title 
 
 #### `window:SelectTab(target)` → Tab?
 
-Seleciona a aba por índice (1-based) ou pelo handle. Retorna a aba selecionada ou `nil` se o alvo não existir, estiver destruído ou pertencer a outra janela. Fechar o overlay atual faz parte da troca. Se a aba já estiver selecionada, retorna-a sem efeitos extras.
+Seleciona a aba por índice (1-based) ou pelo handle. Retorna a aba selecionada ou `nil` se o alvo não existir, estiver destruído ou pertencer a outra janela. Fechar o overlay atual faz parte da troca. Se a aba já estiver selecionada, fecha o overlay atual e retorna a aba.
 
 ### Flags
 
@@ -308,7 +308,7 @@ Atalho para `window:SelectTab(tab)`.
 
 #### `tab:Destroy()`
 
-Destrói as seções, remove as entradas de busca da aba, remove-a de `Window.Tabs`/`Sidebar.Tabs` e destrói botão e scroller. Se a aba destruída era a selecionada, `window.SelectedTab` fica `nil` e **nenhuma outra aba é selecionada automaticamente** — chame `window:SelectTab(...)` se quiser outra ativa.
+Destrói as seções, remove as entradas de busca da aba, remove-a de `Window.Tabs`/`Sidebar.Tabs` e destrói botão e scroller. Se a aba destruída era a selecionada e ainda restam outras, a primeira aba restante é selecionada automaticamente (`window:SelectTab(window.Tabs[1])`); se era a única, `window.SelectedTab` fica `nil`.
 
 ---
 
@@ -371,7 +371,7 @@ Os construtores retornam `nil` se a seção estiver destruída ou se a fábrica 
 
 ## Componentes
 
-Todos os componentes são criados pelos construtores da `Section` e retornam um handle com `Instance` (o Frame raiz do componente; `Row` nos controles de linha) e `Destroy()`. Os interativos também têm `Get()`, `Set(value)` e `OnChanged(fn)` — chamados com **ponto**. `Title`, `Desc` e `Flag` são opcionais salvo indicação; `Desc` define a altura da linha (56 px com descrição, 44 px sem).
+Todos os componentes são criados pelos construtores da `Section` e retornam um handle com `Instance` (o Frame raiz do componente; `Row` nos controles de linha) e `Destroy()`. Os interativos também têm `Get()`, `Set(value)` e `OnChanged(fn)` — todos aceitam **ponto ou dois-pontos** (`handle.Set(v)` / `handle:Set(v)`). `Title`, `Desc` e `Flag` são opcionais salvo indicação; `Desc` define a altura da linha (56 px com descrição, 44 px sem).
 
 ### Button
 
@@ -448,7 +448,7 @@ Botão de controle arredondado (raio 8, `RadiusSmall`) de 170×28 que abre uma l
 | `Flag` | string? | `nil` | Flag no store (string/valor no único; array no multi). |
 | `Callback` | function? | `nil` | `Callback(value)` na interação do usuário quando a seleção mudou: único recebe o valor; multi recebe uma cópia do array. |
 
-Comportamento: único selecionado mostra o `Title` do item (ou `"Select…"`); multi mostra `"N selected"` ou `"Select…"`. A lista tem largura 170 e altura máxima 200 (linhas de 34 px, ou 46 px com `Desc`/`Icon`); o item selecionado exibe o ícone `check` em `Accent`. Selecionar no modo único fecha o popover; no multi ele permanece aberto. O popover fecha em clique fora, troca de aba, colapso de seção, fechamento da janela e `Destroy`.
+Comportamento: único selecionado mostra o `Title` do item (ou `"Select…"` quando `nil` ou quando o valor no store não existe em `Values`); multi mostra `"N selected"` ou `"Select…"`. Com `Values` vazio o botão não abre popover. A lista tem largura 170 e altura máxima 200 (linhas de 34 px, ou 46 px com `Desc`/`Icon`); o item selecionado exibe o ícone `check` em `Accent`. Selecionar no modo único fecha o popover; no multi ele permanece aberto. O popover fecha em clique fora, troca de aba, colapso de seção, fechamento da janela e `Destroy`.
 
 Handle:
 
@@ -458,7 +458,7 @@ Handle:
 | `Set(value)` | — | Único: só aplica se `value ~= nil` e existir em `Values` (não há como limpar para `nil`). Multi: aceita tabela e mantém os valores válidos na ordem de `Values`; não-tabela vira `{}`. Não chama `Callback`. |
 | `Select(value)` | — | Mesma função de `Set`. |
 | `Refresh(values)` | — | Substitui `Values` (mesmas regras de normalização), fecha o popover e renormaliza a seleção atual (único: se o valor sumiu, escolhe o primeiro item ou `nil`; multi: mantém a interseção válida). Não chama `Callback`. |
-| `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Use **ponto** (`dropdown.OnChanged(fn)`). |
+| `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Fecha o popover e destrói a linha. |
 
 ### Input
@@ -479,8 +479,8 @@ Handle:
 | Método | Retorno | Descrição |
 | --- | --- | --- |
 | `Get()` | string | Texto atual. |
-| `Set(value)` | — | `state:Set(tostring(value or ""))`; não chama `Callback`. Use ponto. |
-| `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Use ponto. |
+| `Set(value)` | — | `state:Set(tostring(value or ""))`; não chama `Callback`. Aceita ponto ou dois-pontos. |
+| `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Desconecta e destrói. |
 
 ### Keybind
@@ -495,15 +495,15 @@ Botão de controle arredondado (raio 8, `RadiusSmall`) de 110×28 que captura a 
 | `Flag` | string? | `nil` | Flag no store (string ou `nil`). |
 | `Callback` | function? | `nil` | `Callback(name: string | nil)` quando a tecla muda por interação do usuário. |
 
-Interação: clicar no botão inicia a captura (`"Press a key…"`, stroke em `Accent`) e marca `window.CapturingKey = true` (a tecla de toggle da janela é ignorada). `Esc` cancela sem alterar; `Backspace`/`Delete` limpam para `nil` (confirma se mudou); qualquer outra tecla confirma `KeyCode.Name`. Sem captura, exibe o nome da tecla ou `"None"`.
+Interação: clicar no botão inicia a captura (`"Press a key…"`, stroke em `Accent`) e marca `window.CapturingKey = true` (a tecla de toggle da janela é ignorada). `Esc` cancela sem alterar e **não** fecha diálogos abertos nesse instante; `Backspace`/`Delete` limpam para `nil` (confirma se mudou); qualquer outra tecla confirma `KeyCode.Name`. Sem captura, exibe o nome da tecla ou `"None"`. Limpar a tecla grava um marcador `Nil` no snapshot persistido; `LoadConfig`/recarregamento mantêm o Keybind em `nil` (`"None"`) em vez de restaurar o `Default`.
 
 Handle:
 
 | Método | Retorno | Descrição |
 | --- | --- | --- |
 | `Get()` | string? | Nome da tecla ou `nil`. |
-| `Set(value)` | — | Aceita nome de tecla (string) ou `Enum.KeyCode`; `nil` limpa. Não chama `Callback`. Use ponto. |
-| `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Use ponto. |
+| `Set(value)` | — | Aceita nome de tecla (string) ou `Enum.KeyCode`; `nil` limpa. Não chama `Callback`. Aceita ponto ou dois-pontos. |
+| `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Cancela captura, libera `window.CapturingKey` e destrói. |
 
 ### ColorPicker
@@ -525,8 +525,8 @@ Handle:
 | Método | Retorno | Descrição |
 | --- | --- | --- |
 | `Get()` | Color3 | Cor atual (ou `Default` se o estado não for `Color3`). |
-| `Set(color)` | — | Ignora valores que não sejam `Color3`; não chama `Callback`. Use ponto. |
-| `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Use ponto. |
+| `Set(color)` | — | Ignora valores que não sejam `Color3`; não chama `Callback`. Aceita ponto ou dois-pontos. |
+| `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Fecha o popover e destrói a linha. |
 
 ### ProgressBar
@@ -543,9 +543,9 @@ Handle:
 
 | Método | Retorno | Descrição |
 | --- | --- | --- |
-| `Set(value)` | — | Ignora não finitos; limita a `[0, Max]` (ou 0 se `Max <= 0`). Use ponto. |
+| `Set(value)` | — | Ignora não finitos; limita a `[0, Max]` (ou 0 se `Max <= 0`). Aceita ponto ou dois-pontos. |
 | `Get()` | number | Valor atual. |
-| `SetMax(max)` | — | Ignora não finitos; define `Max` e reajusta o valor (se `max <= 0`, valor vira 0). Use ponto. |
+| `SetMax(max)` | — | Ignora não finitos; define `Max` e reajusta o valor (se `max <= 0`, valor vira 0). Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Destrói o componente. |
 
 ### Paragraph
@@ -606,7 +606,7 @@ Handle:
 | Campo/Método | Descrição |
 | --- | --- |
 | `Instance` | Frame `Toast` do card. |
-| `Dismiss()` | Fecha e destrói o toast (idempotente). Use ponto. |
+| `Dismiss()` | Fecha e destrói o toast (idempotente). Aceita ponto ou dois-pontos. |
 
 Comportamento:
 
@@ -652,7 +652,7 @@ Comportamento:
 
 - Card de 380 px com raio 16, fundo `Popover`; scrim preto com transparência 0.45 cobrindo a tela.
 - Clique no scrim fecha se `Dismissible ~= false`.
-- `Esc` fecha o diálogo **do topo** da pilha (via `Layer`), se não for `Dismissible == false`; diálogos empilham com `ZIndex` crescente.
+- `Esc` fecha o diálogo **do topo** da pilha (via `Layer`), se não for `Dismissible == false`; é ignorado enquanto um Keybind está capturando a próxima tecla ou quando um `TextBox` está focado. Diálogos empilham com `ZIndex` crescente.
 - Clicar em um botão fecha o diálogo **antes** de chamar `spec.Callback()` (sem argumentos, protegido por `safeCall`).
 - Cores e fonte vêm de `Frequency.theme` (ou `Carbon` se nenhuma janela existir); `Frequency.lowPower` desliga a animação de entrada.
 - `Frequency:Destroy()` fecha todos os diálogos abertos (via `Layer.destroy()`).
@@ -682,7 +682,7 @@ handle.Close()
 
 Comportamento:
 
-- Posicionamento: centralizado horizontalmente sobre o `Anchor` e limitado às bordas do painel; abre **abaixo** do anchor (gap de 4 px) e, se ultrapassar a borda inferior do painel, **acima** dele. Medidas são convertidas para coordenadas locais dividindo pela escala atual do `UIScale`.
+- Posicionamento: centralizado horizontalmente sobre o `Anchor` e limitado às bordas do painel; abre **abaixo** do anchor (gap de 4 px) e, se ultrapassar a borda inferior do painel, **acima** dele (limitado ao topo do painel quando não há espaço acima). Medidas são convertidas para coordenadas locais dividindo pela escala atual do `UIScale`.
 - Reposiciona em tempo real quando `Anchor.AbsolutePosition`/`AbsoluteSize` ou `Panel.AbsolutePosition`/`AbsoluteSize` mudam (scroll da página, arrasto da janela, mudança de viewport). O conteúdo dos popovers internos não rola junto com a página, mas continua ancorado ao controle.
 - Fecha por: clique fora (scrim), `window:Close()`, `window:SelectTab(...)`, colapso de seção, `window:Destroy()`, `Overlay:Destroy()` e `handle.Close()`. Abrir outro popover fecha o anterior (disparando o `OnClose` do anterior).
 - `OnClose` é chamado depois da limpeza; quem abriu o popover é responsável por destruir o `Content` (Dropdown e ColorPicker fazem isso no próprio `OnClose`).
@@ -780,6 +780,7 @@ Ativada apenas quando `CreateWindow` recebe `Folder = "<nome>"` (string não vaz
 - **Carga inicial:** o arquivo é lido em `CreateWindow`, antes de qualquer elemento existir; as flags carregadas valem como valor inicial dos elementos com `Flag`.
 - **Gravação:** mudanças de flag (inclusive defaults gravados ao criar elementos com `Flag`, `SetFlag`, `LoadConfig` e `handle.Set`) agendam uma gravação com **debounce de 0.4 s** (só a última gravação agendada roda). `SaveConfig` e `DeleteConfig` gravam imediatamente e cancelam agendamentos pendentes. `window:Destroy()` grava imediatamente qualquer alteração pendente.
 - **`Folder = nil` (padrão):** nenhum arquivo é criado ou lido; `SaveConfig`/`LoadConfig`/`DeleteConfig` retornam `false` e `ListConfigs` retorna `{}`.
+- **Cópias profundas:** `GetFlags`, `SetFlags`, `SaveConfig` e `LoadConfig` copiam tabelas aninhadas em profundidade; mutações posteriores no objeto retornado ou no snapshot não vazam para o store nem para os snapshots salvos. Flags limpas (`nil`) são preservadas como marcadores `{ "__type": "Nil" }` (veja [Codificação de valores](#codificação-de-valores)).
 
 ### Estrutura do JSON
 
@@ -811,6 +812,8 @@ Exemplo ilustrativo (o arquivo real é gravado compacto, sem quebras de linha ne
 ### Codificação de valores
 
 - `Color3` → `{ "__type": "Color3", r = R, g = G, b = B }` com canais em `0..1`; na leitura volta a ser `Color3.new(r, g, b)`.
+- Flag limpa (`nil`, ex.: Keybind apagado com `Backspace`/`Set(nil)`) → `{ "__type": "Nil" }`; na leitura volta a ser um marcador de `nil`, então `GetFlag` continua retornando `nil` após recarregar e o valor não reverte para o `Default` do elemento. `Store:Has(flag)` retorna `true` para flags limpas, e `Store:All()`/snapshots preservam esses marcadores; `LoadConfig`/`SetFlag(name, nil)` restauram o estado limpo.
+- Snapshots e `GetFlags`/`SetFlags` fazem **cópia profunda** das tabelas: alterar uma tabela aninhada depois de `SaveConfig`/`LoadConfig`/`GetFlags` não corrompe o estado interno nem os snapshots salvos.
 - Tabelas → objetos JSON (chaves string/número) ou arrays (chaves inteiras `1..n` consecutivas).
 - `number` finito, `string` e `boolean` são gravados como estão.
 - Outros tipos (funções, Instances, números não finitos e chaves de tabela que não sejam string/número) fazem a codificação falhar; `Persist` retorna `false` e o arquivo **não** é gravado (a UI continua funcionando; o snapshot em memória permanece).
