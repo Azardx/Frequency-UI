@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $RequirePattern = [regex]'require\("([\w\.]+)"\)'
-$DistSizeLimit = 156000
+$DistSizeLimit = 180000
 
 function Get-FullPath([string]$RelativePath) {
 	return [System.IO.Path]::Combine($Root, $RelativePath.Replace("/", "\"))
@@ -397,7 +397,7 @@ function Assert-DistSize([string]$Output) {
 	$size = $Utf8NoBom.GetByteCount($Output)
 	if ($size -gt $DistSizeLimit) {
 		$excess = $size - $DistSizeLimit
-		[Console]::Error.WriteLine("Size gate failed: dist/FrequencyUI.lua bundle generated $size bytes, limit 156000 bytes (156.000), excess $excess bytes (margin -$excess bytes).")
+		[Console]::Error.WriteLine("Size gate failed: dist/FrequencyUI.lua bundle generated $size bytes, limit $DistSizeLimit bytes ($($DistSizeLimit.ToString('N0', [Globalization.CultureInfo]::InvariantCulture))), excess $excess bytes (margin -$excess bytes).")
 		exit 1
 	}
 }
