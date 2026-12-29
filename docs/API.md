@@ -198,7 +198,7 @@ Comportamento na criação:
 | `SearchEntries` | array | Entradas de busca `{ Title, Desc, Tab, Section, Element }` dos elementos com `Title` string. |
 | `SelectedTab` | Tab? | Aba selecionada no momento. |
 | `CapturingKey` | boolean | `true` enquanto um `Keybind` está capturando a próxima tecla; a tecla de toggle da janela é ignorada nesse estado. |
-| `OpenButton` | OpenButton? | Handle do botão flutuante (`Instance`, `Window`, `SetVisible(visible)`, `Destroy()`) ou `nil` quando `OpenButton = false`. A janela o cria, mostra/oculta e destrói sozinha. |
+| `OpenButton` | OpenButton? | Handle do botão flutuante (`Instance`, `Window`, `SetVisible(visible)`, `Destroy()` — métodos de dois-pontos) ou `nil` quando `OpenButton = false`. A janela o cria, mostra/oculta e destrói sozinha. |
 
 Os campos `Instance`, `Root`, `Panel`, `Scale`, `Titlebar`, `Body`, `OverlayFrame`, `ContentArea` e `Sidebar.Instance` são objetos Roblox reais para customizações avançadas; estilos aplicados pelo tema/estado podem sobrescrever alterações manuais.
 

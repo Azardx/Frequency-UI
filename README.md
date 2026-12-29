@@ -80,9 +80,9 @@ section:Button({ Title = "Aplicar", Variant = "Accent",
 window:Open()
 ```
 
-A janela começa **fechada**: sem o `window:Open()` final, abra com `RightShift` ou pelo botão flutuante no canto inferior esquerdo. A primeira aba criada é selecionada automaticamente. `Callback` de componentes só dispara em interação do usuário e quando o valor muda; `Set`, `SetFlag` e `LoadConfig` não chamam `Callback`.
+A janela começa **fechada**: sem o `window:Open()` final, abra com `RightShift` ou pelo botão flutuante no canto inferior esquerdo. A primeira aba criada é selecionada automaticamente. `Callback` de componentes só dispara em interação do usuário e quando o valor muda; `Set`, `SetFlag` e `LoadConfig` não chamam `Callback`. `Frequency` aceita ponto ou dois-pontos (`Frequency.CreateWindow(...)` equivale a `Frequency:CreateWindow(...)`).
 
-Para ver todos os componentes juntos, use o demo: [`examples/DemoHub.luau`](examples/DemoHub.luau) (ou o bundle gerado em `build/DemoHub.luau`).
+Para ver todos os componentes juntos, use o demo: [`examples/DemoHub.luau`](examples/DemoHub.luau) (ou o bundle gerado em `build/DemoHub.luau`). Ele usa `Folder = "FrequencyDemo"`, então os botões *Save Profile* e *Load Profile* funcionam de verdade.
 
 ## Componentes
 
@@ -161,7 +161,7 @@ Frequency:CreateWindow({ Title = "Meu Hub", OpenButton = false })               
 Frequency:CreateWindow({ Title = "Meu Hub", OpenButton = { Title = "Menu", OnlyMobile = true } }) -- só em telas de toque
 ```
 
-O handle fica em `window.OpenButton` (`Instance`, `SetVisible(visible)`, `Destroy()`); a janela o cria, mostra/oculta e destrói sozinha. Também é possível abrir/fechar pela tecla de toggle — padrão `RightShift`, configurável com `ToggleKey = Enum.KeyCode.X` ou `false` para desligar, e ajustável depois com `window:SetToggleKey(...)`.
+O handle fica em `window.OpenButton` (`Instance`, `SetVisible(visible)`, `Destroy()` — métodos de dois-pontos); a janela o cria, mostra/oculta e destrói sozinha. Também é possível abrir/fechar pela tecla de toggle — padrão `RightShift`, configurável com `ToggleKey = Enum.KeyCode.X`, com o nome da tecla (`ToggleKey = "X"`) ou `false` para desligar, e ajustável depois com `window:SetToggleKey(...)`. Um nome desconhecido emite `warn` e desliga a tecla.
 
 ## LowPower
 

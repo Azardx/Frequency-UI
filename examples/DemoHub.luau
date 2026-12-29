@@ -56,7 +56,7 @@ local win = Frequency:CreateWindow({
 	Theme = "Carbon",
 	ToggleKey = Enum.KeyCode.RightShift,
 	OpenButton = true,
-	Folder = nil,
+	Folder = "FrequencyDemo", -- habilita SaveConfig/LoadConfig na aba Config
 })
 
 local demo = {
