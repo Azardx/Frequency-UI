@@ -92,10 +92,12 @@ function Tab.new(window, config)
 		LayoutOrder = index,
 	}, buttonChildren)
 
+	-- ScrollingFrame UIPadding shifts children but does not shrink scale-sized
+	-- child width, so inset Content explicitly on both horizontal sides.
 	local content = New("Frame", {
 		Name = "Content",
-		Position = UDim2.new(0, 0, 0, 0),
-		Size = UDim2.new(1, 0, 0, 0),
+		Position = UDim2.new(0, theme.ContentPadding, 0, 0),
+		Size = UDim2.new(1, -(theme.ContentPadding * 2), 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -121,8 +123,6 @@ function Tab.new(window, config)
 		Parent = window.ContentArea,
 	}, {
 		New("UIPadding", {
-			PaddingLeft = UDim.new(0, theme.ContentPadding),
-			PaddingRight = UDim.new(0, theme.ContentPadding),
 			PaddingTop = UDim.new(0, theme.ContentPadding),
 			PaddingBottom = UDim.new(0, SCROLLER_BOTTOM),
 		}),
