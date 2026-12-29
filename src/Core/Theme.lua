@@ -6,10 +6,18 @@ local Util = require("Core.Util")
 local Theme = {}
 
 local STATUS = {
-	Success = { 48, 209, 88 },
-	Warning = { 255, 214, 10 },
-	Error = { 255, 69, 58 },
-	Info = { 10, 132, 255 },
+	Carbon = {
+		Success = { 48, 209, 88 },
+		Warning = { 255, 214, 10 },
+		Error = { 255, 158, 150 },
+		Info = { 108, 184, 255 },
+	},
+	Snow = {
+		Success = { 10, 94, 39 },
+		Warning = { 107, 74, 0 },
+		Error = { 163, 27, 22 },
+		Info = { 11, 74, 145 },
+	},
 }
 
 local PALETTES = {
@@ -24,6 +32,7 @@ local PALETTES = {
 		Control = { 255, 255, 255 },
 		ControlTransparency = 0.93,
 		ControlHoverTransparency = 0.89,
+		ControlPressedTransparency = 0.87,
 		Track = { 255, 255, 255 },
 		TrackTransparency = 0.86,
 		Popover = { 15, 16, 19 },
@@ -31,8 +40,10 @@ local PALETTES = {
 		PopoverStrokeTransparency = 0.86,
 		Text = { 255, 255, 255 },
 		TextPrimaryTransparency = 0,
-		TextSecondaryTransparency = 0.38,
-		TextMutedTransparency = 0.55,
+		TextSecondaryTransparency = 0.32,
+		TextMutedTransparency = 0.40,
+		TextPlaceholder = { 184, 188, 196 },
+		ErrorFill = { 255, 90, 80 },
 	},
 	Snow = {
 		Accent = { 11, 12, 14 },
@@ -45,6 +56,7 @@ local PALETTES = {
 		Control = { 0, 0, 0 },
 		ControlTransparency = 0.94,
 		ControlHoverTransparency = 0.90,
+		ControlPressedTransparency = 0.88,
 		Track = { 0, 0, 0 },
 		TrackTransparency = 0.85,
 		Popover = { 255, 255, 255 },
@@ -52,8 +64,10 @@ local PALETTES = {
 		PopoverStrokeTransparency = 0.86,
 		Text = { 11, 12, 14 },
 		TextPrimaryTransparency = 0,
-		TextSecondaryTransparency = 0.38,
-		TextMutedTransparency = 0.55,
+		TextSecondaryTransparency = 0.28,
+		TextMutedTransparency = 0.36,
+		TextPlaceholder = { 74, 79, 87 },
+		ErrorFill = { 198, 40, 40 },
 	},
 }
 
@@ -80,12 +94,17 @@ function Theme.new(name, accent)
 		accentColor = accent
 	end
 
+	local onAccent = Util.contrastColor(accentColor)
 	local textColor = rgb(p.Text)
+	local status = STATUS[key]
+	local errorFill = rgb(p.ErrorFill)
+	local info = rgb(status.Info)
 
 	return {
 		Name = key,
 		Accent = accentColor,
-		OnAccent = Util.contrastColor(accentColor),
+		OnAccent = onAccent,
+		AccentPressed = accentColor:Lerp(onAccent, 0.14),
 
 		WindowColor = rgb(p.Window),
 		WindowTransparency = p.WindowTransparency,
@@ -96,6 +115,7 @@ function Theme.new(name, accent)
 		ControlColor = rgb(p.Control),
 		ControlTransparency = p.ControlTransparency,
 		ControlHoverTransparency = p.ControlHoverTransparency,
+		ControlPressedTransparency = p.ControlPressedTransparency,
 		TrackColor = rgb(p.Track),
 		TrackTransparency = p.TrackTransparency,
 		PopoverColor = rgb(p.Popover),
@@ -108,11 +128,15 @@ function Theme.new(name, accent)
 		TextSecondaryTransparency = p.TextSecondaryTransparency,
 		TextMuted = textColor,
 		TextMutedTransparency = p.TextMutedTransparency,
+		TextPlaceholder = rgb(p.TextPlaceholder),
 
-		Success = rgb(STATUS.Success),
-		Warning = rgb(STATUS.Warning),
-		Error = rgb(STATUS.Error),
-		Info = rgb(STATUS.Info),
+		Success = rgb(status.Success),
+		Warning = rgb(status.Warning),
+		Error = rgb(status.Error),
+		Info = info,
+		FocusRing = info,
+		ErrorFill = errorFill,
+		OnError = Util.contrastColor(errorFill),
 		ScrimColor = Color3.fromRGB(0, 0, 0),
 		ScrimTransparency = 0.45,
 

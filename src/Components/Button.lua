@@ -1,5 +1,5 @@
 -- Button row: base Row with a full-size transparent TextButton overlay.
--- Variants: Default (surface hover), Accent (accent fill, OnAccent text, no hover), Danger (Error title/bar, surface hover).
+-- Variants: Default (surface hover), Accent (accent fill, OnAccent text, no hover), Danger (Error title, ErrorFill bar, surface hover).
 local Row = require("UI.Row")
 local New = require("Core.New")
 local Util = require("Core.Util")
@@ -20,7 +20,7 @@ local function resolveStyle(theme, variant, row)
 		return true
 	elseif variant == "Danger" then
 		row.Title.TextColor3 = theme.Error
-		row.Accent.BackgroundColor3 = theme.Error
+		row.Accent.BackgroundColor3 = theme.ErrorFill
 	end
 	return false
 end
@@ -49,36 +49,55 @@ function Button(ctx, config)
 
 	local connections = {}
 	local destroyed = false
+	local h, p, u = 0, nil, Enum.UserInputType
 
-	table.insert(connections, overlay.Activated:Connect(function()
+	local function f()
+		ctx.Motion:Tween(row.Root, theme.MotionFast, {
+			BackgroundTransparency = p and not isAccent and theme.ControlPressedTransparency
+				or isAccent and 0
+				or h and theme.ControlHoverTransparency
+				or theme.ControlTransparency,
+			BackgroundColor3 = isAccent and (p and theme.AccentPressed or theme.Accent) or nil,
+		})
+	end
+
+	local function activate()
 		if destroyed then
 			return
 		end
 		if config.Callback ~= nil then
 			Util.safeCall(config.Callback)
 		end
-	end))
-
-	if not isAccent then
-		local function setHover(hovered)
-			if destroyed then
-				return
-			end
-			local target = hovered and theme.ControlHoverTransparency or theme.ControlTransparency
-			if ctx.LowPower or ctx.Motion == nil then
-				row.Root.BackgroundTransparency = target
-			else
-				ctx.Motion:Tween(row.Root, theme.MotionFast, { BackgroundTransparency = target })
-			end
-		end
-
-		table.insert(connections, overlay.MouseEnter:Connect(function()
-			setHover(true)
-		end))
-		table.insert(connections, overlay.MouseLeave:Connect(function()
-			setHover(false)
-		end))
 	end
+
+	table.insert(connections, overlay.Activated:Connect(activate))
+	local focusItem = ctx.Window:_AddFocus(row.Root, activate)
+
+	overlay.InputBegan:Connect(function(i)
+		local k = i.UserInputType
+		if not p and (k == u.MouseButton1 or k == u.Touch) then
+			p = i
+			f()
+		end
+	end)
+
+	overlay.MouseEnter:Connect(function()
+		h = 1
+		f()
+	end)
+
+	overlay.MouseLeave:Connect(function()
+		h = 0
+		p = nil
+		f()
+	end)
+
+	table.insert(connections, game:GetService("UserInputService").InputEnded:Connect(function(i)
+		if p and i.UserInputType == p.UserInputType then
+			p = nil
+			f()
+		end
+	end))
 
 	local handle = {
 		Instance = row.Root,
@@ -93,6 +112,7 @@ function Button(ctx, config)
 			connections[index]:Disconnect()
 		end
 		table.clear(connections)
+		ctx.Window:_RemoveFocus(focusItem)
 		overlay:Destroy()
 		row.Destroy()
 	end

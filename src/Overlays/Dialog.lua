@@ -247,9 +247,9 @@ function Dialog.show(config, theme, lowPower)
 				textColor = theme.OnAccent
 				textTransparency = 0
 			elseif variant == "Danger" then
-				background = theme.Error
+				background = theme.ErrorFill
 				transparency = 0
-				textColor = Color3.new(1, 1, 1)
+				textColor = theme.OnError
 				textTransparency = 0
 			else
 				background = theme.ControlColor

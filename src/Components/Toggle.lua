@@ -72,6 +72,15 @@ function Toggle(ctx, config)
 	local connections = {}
 	local destroyed = false
 	local knobTween = nil
+	local h, p, u = 0, nil, Enum.UserInputType
+
+	local function f()
+		ctx.Motion:Tween(row.Root, theme.MotionFast, {
+			BackgroundTransparency = p and theme.ControlPressedTransparency
+				or h and theme.ControlHoverTransparency
+				or theme.ControlTransparency,
+		})
+	end
 
 	local function apply(checked, animate)
 		if destroyed then
@@ -141,13 +150,42 @@ function Toggle(ctx, config)
 		apply(not not state:Get(), true)
 	end))
 
-	table.insert(connections, overlay.Activated:Connect(function()
+	local function activate()
 		if destroyed then
 			return
 		end
 		local nextValue = not handle.Get()
 		if state:Set(nextValue) and config.Callback ~= nil then
 			Util.safeCall(config.Callback, state:Get())
+		end
+	end
+
+	table.insert(connections, overlay.Activated:Connect(activate))
+	local focusItem = ctx.Window:_AddFocus(row.Root, activate)
+
+	overlay.InputBegan:Connect(function(i)
+		local k = i.UserInputType
+		if not p and (k == u.MouseButton1 or k == u.Touch) then
+			p = i
+			f()
+		end
+	end)
+
+	overlay.MouseEnter:Connect(function()
+		h = 1
+		f()
+	end)
+
+	overlay.MouseLeave:Connect(function()
+		h = 0
+		p = nil
+		f()
+	end)
+
+	table.insert(connections, game:GetService("UserInputService").InputEnded:Connect(function(i)
+		if p and i.UserInputType == p.UserInputType then
+			p = nil
+			f()
 		end
 	end))
 
@@ -160,6 +198,7 @@ function Toggle(ctx, config)
 			connections[index]:Disconnect()
 		end
 		table.clear(connections)
+		ctx.Window:_RemoveFocus(focusItem)
 		if knobTween ~= nil then
 			knobTween:Cancel()
 			knobTween = nil

@@ -3,6 +3,25 @@ local Test = require("Test")
 local Util = require("Core.Util")
 local Shim = require("Shim")
 
+local DARK_TEXT = Color3.fromRGB(11, 12, 14)
+local WHITE = Color3.new(1, 1, 1)
+
+local function linearChannel(channel)
+	if channel <= 0.04045 then
+		return channel / 12.92
+	end
+	return ((channel + 0.055) / 1.055) ^ 2.4
+end
+
+local function contrastRatio(first, second)
+	local function luminance(color)
+		return 0.2126 * linearChannel(color.R) + 0.7152 * linearChannel(color.G) + 0.0722 * linearChannel(color.B)
+	end
+	local a = luminance(first)
+	local b = luminance(second)
+	return (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05)
+end
+
 Test.case("snap and roundTo clean float drift", function()
 	Test.equal(Util.roundTo(0.30000000000000004), 0.3)
 	Test.equal(Util.snap(13.7, 0, 100, 5), 15)
@@ -82,6 +101,33 @@ Test.case("formatNumber trims, keyName, trim and contrast edges", function()
 	Test.near(bright.R, 11 / 255, 0.001)
 	Test.near(bright.G, 12 / 255, 0.001)
 	Test.near(bright.B, 14 / 255, 0.001)
+end)
+
+Test.case("contrastColor uses WCAG linear luminance and picks the higher ratio", function()
+	Test.equal(Util.contrastColor(Color3.fromRGB(128, 128, 128)), DARK_TEXT)
+	Test.equal(Util.contrastColor(Color3.fromRGB(10, 132, 255)), DARK_TEXT)
+	Test.equal(Util.contrastColor(WHITE), DARK_TEXT)
+	Test.equal(Util.contrastColor(DARK_TEXT), WHITE)
+	Test.equal(Util.contrastColor(Color3.fromRGB(119, 119, 119)), WHITE)
+	Test.equal(Util.contrastColor(Color3.fromRGB(120, 120, 120)), DARK_TEXT)
+	local samples = {
+		Color3.fromRGB(128, 128, 128),
+		Color3.fromRGB(10, 132, 255),
+		Color3.fromRGB(119, 119, 119),
+		Color3.fromRGB(120, 120, 120),
+		Color3.fromRGB(255, 230, 0),
+		Color3.fromRGB(20, 40, 200),
+		Color3.fromRGB(0, 0, 0),
+		WHITE,
+		DARK_TEXT,
+	}
+	for _, sample in ipairs(samples) do
+		local expected = WHITE
+		if contrastRatio(sample, DARK_TEXT) >= contrastRatio(sample, WHITE) then
+			expected = DARK_TEXT
+		end
+		Test.equal(Util.contrastColor(sample), expected)
+	end
 end)
 
 Test.case("roundTo rounds negative halves away from zero", function()

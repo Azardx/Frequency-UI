@@ -30,7 +30,7 @@ function Input(ctx, config)
 		TextColor3 = theme.TextPrimary,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		PlaceholderText = tostring(config.Placeholder or ""),
-		PlaceholderColor3 = theme.TextSecondary,
+		PlaceholderColor3 = theme.TextPlaceholder,
 		Text = "",
 		Parent = row.Control,
 	}, {

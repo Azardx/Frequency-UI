@@ -8,8 +8,11 @@ Documentação em português; os textos internos da interface (placeholders como
 - [Convenções](#convenções)
 - [Frequency](#frequency)
 - [Window](#window)
+- [OpenButton (window.OpenButton)](#openbutton-windowopenbutton)
 - [Tab](#tab)
 - [Section](#section)
+- [Sidebar (window.Sidebar)](#sidebar-windowsidebar)
+- [Search (interno)](#search-interno)
 - [Componentes](#componentes)
   - [Button](#button) · [Toggle](#toggle) · [Slider](#slider) · [Dropdown](#dropdown) · [Input](#input) · [Keybind](#keybind) · [ColorPicker](#colorpicker) · [ProgressBar](#progressbar) · [Paragraph](#paragraph) · [Divider](#divider) · [Space](#space)
 - [Notify](#notify)
@@ -17,6 +20,8 @@ Documentação em português; os textos internos da interface (placeholders como
 - [Overlay (window.Overlay)](#overlay-windowoverlay)
 - [Ícones](#ícones)
 - [Temas e tokens](#temas-e-tokens)
+- [Config (window.Config)](#config-windowconfig)
+- [Store (window.Store)](#store-windowstore)
 - [Persistência e formato do arquivo](#persistência-e-formato-do-arquivo)
 
 ---
@@ -59,6 +64,9 @@ Documentação em português; os textos internos da interface (placeholders como
 | `Section` | `SetOpen(open)`, `IsOpen()`, `Destroy()`, `Button(config)`, `Toggle(config)`, `Slider(config)`, `Dropdown(config)`, `Input(config)`, `Keybind(config)`, `ColorPicker(config)`, `ProgressBar(config)`, `Paragraph(config)`, `Divider(config?)`, `Space(config?)` |
 | `window.Overlay` | `Open(opts)`, `Close()`, `IsOpen()`, `Destroy()` |
 | `window.OpenButton` | `SetVisible(visible)`, `Destroy()` |
+| `window.Sidebar` | Campos `Instance`, `Window`, `SearchContainer`, `SearchBox`, `SearchIcon`, `TabList`, `Results`, `Tabs`; métodos internos `AddTab(tab)`, `SetActive(activeTab)`, `Destroy()` |
+| `window.Config` | `GetFlags()`, `SetFlags(flags)`, `SaveConfig(name, flags)`, `LoadConfig(name)`, `ListConfigs()`, `DeleteConfig(name)`, `Persist()` (`nil` sem `Folder`) |
+| `window.Store` | `Get(flag)`, `Has(flag)`, `Set(flag, value)`, `All()`, `Load(snapshot)`, `OnFlag(flag, fn)`, `OnChanged(fn)`, `Destroy()` |
 | Handle de componente | `Instance`, `Destroy()`, e nos interativos `Get()`, `Set(value)`, `OnChanged(fn)` (`ProgressBar` não tem `OnChanged`) |
 | `Notify` / `Dialog` / popover | `Instance`, `Dismiss()` (toast), `Close()` (diálogo/popover) |
 
@@ -76,7 +84,7 @@ Documentação em português; os textos internos da interface (placeholders como
 
 ```lua
 local conn = toggle.OnChanged(function(value, oldValue) end)
-conn.Connected   -- boolean
+print(conn.Connected) -- boolean
 conn.Disconnect()
 ```
 
@@ -158,7 +166,7 @@ Registra ou sobrescreve ícones embutidos: `map` é uma tabela `{ [nome] = "rbxa
 | `Version` | string | `"v1.0.0"` | Selo de versão à direita da titlebar. |
 | `Icon` | string? | `nil` | Ícone do logo (nome embutido, `rbxassetid://…` ou URL `http(s)://…`). Ausente ou nome desconhecido → logo "equalizador" (4 barras verticais em `Accent`). |
 | `Theme` | `"Carbon"` \| `"Snow"` | `"Carbon"` | Tema fixado na criação (não há troca em runtime). Nome desconhecido emite `warn` e usa `Carbon`. |
-| `Accent` | Color3? | `nil` | Sobrescreve a cor de acento do tema; `OnAccent` é recalculado por contraste. Valores que não sejam `Color3` são ignorados. |
+| `Accent` | Color3? | `nil` | Sobrescreve a cor de acento do tema; `OnAccent` é recalculado pela regra de contraste WCAG (luminância linear), escolhendo entre `#0B0C0E` e `#FFFFFF`. Valores que não sejam `Color3` são ignorados. |
 | `Size` | UDim2 | `UDim2.fromOffset(760, 520)` | Tamanho base do painel antes do auto-fit. |
 | `ToggleKey` | Enum.KeyCode \| string \| `false` | `Enum.KeyCode.RightShift` | Tecla que abre/fecha a janela. Aceita `Enum.KeyCode` ou o nome da tecla (ex.: `"F"`, `"RightShift"`); nome desconhecido emite `warn` e desliga. `false` desliga. |
 | `OpenButton` | boolean \| table | `true` | `true`/`nil`: pill flutuante com `Title = config.Title`. `false`: sem botão. table: `{ Title = string?, OnlyMobile = boolean? }` (`OnlyMobile = true` só aparece com `UserInputService.TouchEnabled`). |
@@ -197,7 +205,7 @@ Comportamento na criação:
 | `Tabs` | array | Handles de `Tab` na ordem de criação. |
 | `SearchEntries` | array | Entradas de busca `{ Title, Desc, Tab, Section, Element }` dos elementos com `Title` string. |
 | `SelectedTab` | Tab? | Aba selecionada no momento. |
-| `CapturingKey` | boolean | `true` enquanto um `Keybind` está capturando a próxima tecla; a tecla de toggle da janela é ignorada nesse estado. |
+| `CapturingKey` | boolean | `true` apenas na janela dona enquanto um `Keybind` dela captura a próxima tecla. Enquanto há captura ativa, a tecla de toggle é suprimida em todas as janelas; o evento que encerra a captura também é suprimido para todas e eventos posteriores voltam ao normal (veja a seção Keybind). |
 | `OpenButton` | OpenButton? | Handle do botão flutuante (`Instance`, `Window`, `SetVisible(visible)`, `Destroy()` — métodos de dois-pontos) ou `nil` quando `OpenButton = false`. A janela o cria, mostra/oculta e destrói sozinha. |
 
 Os campos `Instance`, `Root`, `Panel`, `Scale`, `Titlebar`, `Body`, `OverlayFrame`, `ContentArea` e `Sidebar.Instance` são objetos Roblox reais para customizações avançadas; estilos aplicados pelo tema/estado podem sobrescrever alterações manuais.
@@ -229,11 +237,22 @@ Estado atual de abertura.
 
 #### `window:SetToggleKey(keyCode)`
 
-Define a tecla de toggle (`Enum.KeyCode` ou nome da tecla, ex.: `"F"`), ou `false`/`nil` para desligar; nome desconhecido emite `warn` e desliga. A tecla é ouvida em `UserInputService.InputBegan` (eventos com `gameProcessed == true` são ignorados) e alterna a janela via `Toggle()`; também é ignorada enquanto `window.CapturingKey` for `true`.
+Define a tecla de toggle (`Enum.KeyCode` ou nome da tecla, ex.: `"F"`), ou `false`/`nil` para desligar; nome desconhecido emite `warn` e desliga. A tecla é ouvida em `UserInputService.InputBegan` (eventos com `gameProcessed == true` são ignorados) e alterna a janela via `Toggle()`. Enquanto há captura ativa em qualquer janela, a tecla de toggle é suprimida em todas as janelas; o evento de tecla que encerra a captura também é suprimido para todas, e eventos posteriores voltam ao comportamento normal (veja a seção Keybind).
 
 #### `window:Destroy()`
 
 Idempotente. Encerra tweens e arrasto, destrói o overlay, todas as abas e seções, a sidebar, o OpenButton, desconecta sinais, grava alterações de persistência pendentes, destrói o `ScreenGui` e o store, dispara `OnDestroy` e desconecta seus listeners. A janela é removida de `Frequency.windows`.
+
+### Foco e teclado (PC)
+
+Controles com foco por teclado registram-se na ordem de criação da janela. A navegação usa apenas a janela ativa (a última aberta por `Open()`; fechar a janela ativa limpa o foco). A ordem inclui o botão de cada aba na sidebar, o cabeçalho de cada seção e os controles `Button` e `Toggle` visíveis; abas não selecionadas, seções recolhidas, itens invisíveis, removidos ou destruídos ficam fora do ciclo.
+
+- `Tab` avança para o próximo controle focado; `Tab` com `LeftShift` ou `RightShift` pressionado retrocede. Sem foco atual, `Tab` vai ao primeiro item e `Shift+Tab` ao último; a navegação é circular e lista vazia limpa o foco.
+- `Return`, `KeypadEnter` e `Space` ativam o item focado pelo mesmo caminho do clique (`Activated`), preservando `Callback`, `State:Set`, `OnChanged` e `Util.safeCall`.
+- O foco é desenhado por um único `UIStroke` compartilhado por janela (`Thickness = 2`, cor `theme.FocusRing`), reposicionado entre os controles sem alterar layout.
+- Conflitos: `ToggleKey` tem precedência sobre o foco (se a tecla for o `ToggleKey` da janela, executa `Toggle()` e não navega/ativa); `KeyCapture` ativo/consumido suprime Tab/Enter/Espaço; `ToggleKey` e `KeyCapture` seguem os guards globais existentes. Com `UserInputService:GetFocusedTextBox() ~= nil`, `Layer.hasDialog()` verdadeiro ou `window.Overlay:IsOpen()` verdadeiro, o foco é limpo e a entrada é ignorada sem navegar/ativar. Escape não é tratado pelo foco (Layer/Search/KeyCapture continuam donos).
+- `Window:SelectTab()` valida o foco (um controle da aba anterior, agora oculto, perde o foco; o botão da aba na sidebar permanece se visível). `Section:SetOpen(false)` valida o foco após esconder o Body. `Close()` e `Destroy()` limpam o foco; `Destroy` de um controle remove seu registro e limpa o foco se era o atual. `Overlay:Open()` limpa o foco antes de abrir o popover.
+- Fora do ciclo nesta fase (P1-1c): `CloseButton`, `OpenButton`, `Dropdown`, `ColorPicker`, resultados de busca, botões de `Dialog`, `Notify`, `Input`, `Keybind` e `Slider`. Não há restauração automática de foco entre múltiplas janelas nem foco por clique; gamepad/console/D-pad não são suportados.
 
 ### Abas
 
@@ -265,12 +284,12 @@ Detalhes do arquivo em [Persistência e formato do arquivo](#persistência-e-for
 
 | Método | Retorno | Com `Folder = nil` (padrão) | Com `Folder` definido |
 | --- | --- | --- | --- |
-| `window:SaveConfig(name)` | boolean | `false` | Salva um snapshot de **todas** as flags atuais em `configs[name]` e persiste na hora. `true` se salvou; `false` se `name` não for string não vazia. |
-| `window:LoadConfig(name)` | boolean | `false` | Faz **merge** do snapshot `configs[name]` no store (flags ausentes no snapshot permanecem). Visuais e `OnChanged`/`OnFlag` são atualizados; `Callback` não é chamado. `true` se carregou; `false` se não existe ou `name` é inválido. |
+| `window:SaveConfig(name)` | boolean | `false` | Salva um snapshot de **todas** as flags atuais em `configs[name]` (em memória) e chama `Persist()` imediatamente. Retorna `true` se o snapshot foi aceito; `false` se `name` não for string não vazia. O retorno não indica se a gravação em disco teve sucesso. |
+| `window:LoadConfig(name)` | boolean | `false` | Faz **merge** do snapshot `configs[name]` no store (flags ausentes no snapshot permanecem). Visuais e `OnChanged`/`OnFlag` são atualizados; `Callback` não é chamado. `true` se carregou; `false` se não existe ou `name` é inválido. Se alguma flag mudar, a atualização do snapshot em memória e a gravação agendada (0.4 s) ocorrem via Store; não grava em disco imediatamente. |
 | `window:ListConfigs()` | array | `{}` | Nomes dos snapshots em ordem alfabética. |
-| `window:DeleteConfig(name)` | boolean | `false` | Remove o snapshot e persiste na hora. `true` se removeu; `false` se não existe ou `name` é inválido. |
+| `window:DeleteConfig(name)` | boolean | `false` | Remove o snapshot em memória e chama `Persist()` imediatamente. Retorna `true` se removeu; `false` se não existe ou `name` é inválido. O retorno não indica se a gravação em disco teve sucesso. |
 
-`Folder = nil` (ou string vazia) torna os quatro métodos inertes: retornam `false`/`{}`/`false` e **nenhum arquivo é lido ou escrito**.
+`Folder = nil` (ou string vazia) torna os quatro métodos inertes: retornam `false`/`{}`/`false` e **nenhum arquivo é lido ou escrito**. `Persist()` retorna `false` em falha de escrita/codificação; `SaveConfig`/`DeleteConfig` continuam retornando `true` quando a operação em memória teve sucesso, e o snapshot/flags em memória permanecem.
 
 ### Eventos
 
@@ -279,6 +298,49 @@ Detalhes do arquivo em [Persistência e formato do arquivo](#persistência-e-for
 | `window:OnOpen(fn)` | `fn()` é chamado ao abrir (depois de o painel ficar visível e o OpenButton ser ocultado). Retorna Connection. |
 | `window:OnClose(fn)` | `fn()` é chamado ao iniciar o fechamento (depois de fechar o overlay). Retorna Connection. |
 | `window:OnDestroy(fn)` | `fn()` é chamado ao final de `Destroy()`. Retorna Connection. |
+
+### Exemplo mínimo (Window → Tab → Section)
+
+```lua
+local window = Frequency:CreateWindow({ Title = "Meu Hub", Folder = "meu_hub" })
+local tab = window:Tab({ Title = "Home", Icon = "house" })
+local section = tab:Section({ Title = "Visuals", Opened = true })
+section:Toggle({ Title = "ESP", Desc = "Destaca jogadores", Flag = "esp" })
+window:Open()
+```
+
+---
+
+## OpenButton (window.OpenButton)
+
+Botão flutuante em formato de pill, arrastável, que abre/fecha a janela ao ser clicado ou tocado. É criado automaticamente pela janela; não existe construtor público nem método em `Frequency`.
+
+### Como acessar / criação
+
+- Configurado em `CreateWindow` pelo campo `OpenButton` (veja [Window](#window)): `true`/`nil` cria com `Title = config.Title or "Frequency"` e `OnlyMobile = false`; `false` desabilita; tabela `{ Title = string?, OnlyMobile = boolean? }` personaliza (`Title` cai para `config.Title` e depois `"Frequency"`; `OnlyMobile == true` só exibe quando `UserInputService.TouchEnabled`).
+- Acesse o handle em `window.OpenButton`; é `nil` quando `OpenButton = false` ou após `window:Destroy()`.
+- A janela mostra/oculta o botão sozinha: `Open()` chama `SetVisible(false)`, `Close()` chama `SetVisible(true)` e `Destroy()` destrói o handle.
+
+### Campos e métodos
+
+| Campo/Método | Retorno | Descrição |
+| --- | --- | --- |
+| `Instance` | TextButton | Botão `OpenButton` (pill com logo de 4 barras e título). |
+| `Window` | Window | Janela dona. |
+| `SetVisible(visible)` | — | Mostra (`true`) ou oculta (`false`) o botão. Método de dois-pontos. Com `OnlyMobile = true`, continua oculto quando `UserInputService.TouchEnabled` é `false`. Ocultar durante um arrasto cancela o arrasto sem alternar a janela. |
+| `Destroy()` | — | Idempotente; desconecta listeners, cancela arrasto e destrói o `Instance`. Método de dois-pontos. |
+
+Comportamento: clique/toque sem arrasto (limiar de 4 px) chama `window:Toggle()` ao soltar; arrastar move o botão com mouse esquerdo ou toque, limitado à viewport com margem de 8 px. Não há callbacks próprios. O botão é destruído junto com a janela em `window:Destroy()`.
+
+### Exemplo mínimo
+
+```lua
+local window = Frequency:CreateWindow({
+    Title = "Meu Hub",
+    OpenButton = { Title = "Abrir", OnlyMobile = false },
+})
+window.OpenButton:SetVisible(true)
+```
 
 ---
 
@@ -303,7 +365,7 @@ local tab = window:Tab({ Title = "Home", Icon = "house" })
 | `IconId` | string? | ID resolvido do ícone (ou `nil`). |
 | `Index` | number | Posição na lista de abas (1-based; recalculada ao destruir abas). |
 | `LayoutOrder` | number | Ordem de layout do botão. |
-| `Button` | TextButton | Botão na sidebar (36 px de altura; ativo = fundo `Accent` + texto/ícone `OnAccent`). |
+| `Button` | TextButton | Botão na sidebar (36 px de altura; ativo = fundo `Accent` + texto/ícone `OnAccent`). Participa do foco por teclado (PC); `tab:Destroy()` remove o registro. |
 | `Label` | TextLabel | Rótulo do botão. |
 | `IconLabel` | ImageLabel? | Ícone do botão, se houver. |
 | `Scroller` | ScrollingFrame | Página rolável da aba (só a aba selecionada fica visível). |
@@ -341,7 +403,7 @@ Card colapsável com cabeçalho clicável (chevron + título) e corpo com os ele
 | `Opened` | boolean | `true` | `false` começa recolhida (`Body.Visible = false`). |
 | `Columns` | number | `1` | `2` usa grade de duas colunas (células de 44 px). Qualquer valor diferente de `2` usa uma coluna. |
 
-Em `Columns = 2`: `Desc` dos elementos **não é renderizado** (`Row` compacto de 44 px com título e controle). Recolher a seção (`SetOpen(false)` ou clique no cabeçalho) fecha o overlay/popover da janela.
+Em `Columns = 2`, o corpo usa um `UIGridLayout` de duas colunas (`CellSize = 0.5, -3` por 44 px, `CellPadding` 6 px). Cada elemento é criado no modo compacto (`_compact`): `Desc` **não é renderizado**, a linha tem 44 px (`RowCompactHeight`), o título fica em uma única linha de 18 px com `TextTruncate.AtEnd` e o controle mantém sua largura fixa à direita (ex.: Slider 190 px; Dropdown e Input 170 px; Toggle 40 px; ColorPicker 28 px). Em células estreitas, títulos longos são truncados e controles largos como Slider, Dropdown e Input ocupam a maior parte da célula, comprimindo o espaço do título. Recolher a seção (`SetOpen(false)` ou clique no cabeçalho) fecha o overlay/popover da janela.
 
 ### Campos do handle
 
@@ -353,7 +415,7 @@ Em `Columns = 2`: `Desc` dos elementos **não é renderizado** (`Row` compacto d
 | `Open` | boolean | Estado atual (aberta/recolhida). |
 | `Columns` | number | `1` ou `2`. |
 | `Instance` | Frame | Card da seção. |
-| `Header` | TextButton | Cabeçalho clicável. |
+| `Header` | TextButton | Cabeçalho clicável; participa do foco por teclado (PC) pelo mesmo caminho do clique. |
 | `Chevron` | ImageLabel | `chevron-down` (aberta) / `chevron-right` (recolhida). |
 | `Label` | TextLabel | Rótulo do título. |
 | `Body` | Frame | Corpo (visível só quando aberta). |
@@ -363,9 +425,9 @@ Em `Columns = 2`: `Desc` dos elementos **não é renderizado** (`Row` compacto d
 
 | Método | Descrição |
 | --- | --- |
-| `section:SetOpen(open)` | Abre (`open == true`) ou recolhe a seção; recolher fecha o overlay da janela. |
+| `section:SetOpen(open)` | Abre (`open == true`) ou recolhe a seção; recolher fecha o overlay da janela e valida o foco (limpa se estava dentro do Body). |
 | `section:IsOpen()` | Retorna `boolean`. |
-| `section:Destroy()` | Destrói os elementos, remove as entradas de busca e o card, e remove a seção de `Tab.Sections`. |
+| `section:Destroy()` | Destrói os elementos, remove as entradas de busca e o card, remove a seção de `Tab.Sections` e remove o Header do foco por teclado. |
 | `section:Button(config)` | Cria um Button; retorna o handle. |
 | `section:Toggle(config)` | Cria um Toggle. |
 | `section:Slider(config)` | Cria um Slider. |
@@ -384,26 +446,103 @@ Os construtores retornam `nil` se a seção estiver destruída ou se a fábrica 
 
 ---
 
+## Sidebar (window.Sidebar)
+
+Barra lateral da janela: campo de busca, lista de abas e área de resultados da busca. É criada automaticamente por `Window.new`; não há construtor público. Acesse por `window.Sidebar` (fica `nil` após `window:Destroy()`). As abas são adicionadas quando você chama `window:Tab(config)` e estilizadas quando `window:SelectTab(tab)` é chamado.
+
+### Campos
+
+| Campo | Tipo | Descrição |
+| --- | --- | --- |
+| `Instance` | Frame | Frame `Sidebar` (largura `theme.SidebarWidth`, 208 px). |
+| `Window` | Window | Janela dona. |
+| `SearchContainer` | Frame | Container do campo de busca (fundo `ControlColor`). |
+| `SearchBox` | TextBox | Campo de busca (`PlaceholderText = "Search…"`, cor `TextPlaceholder`). Alterar `Text` atualiza os resultados. |
+| `SearchIcon` | ImageLabel | Ícone de busca. |
+| `TabList` | Frame | Lista vertical de botões de aba (`UIListLayout`). |
+| `Results` | ScrollingFrame | Lista de resultados da busca; invisível com busca vazia. |
+| `Tabs` | array | Handles de `Tab` na ordem de criação. |
+
+### Métodos (internos, usados pelo Window)
+
+| Método | Retorno | Descrição |
+| --- | --- | --- |
+| `AddTab(tab)` | — | Chamado por `window:Tab`; adiciona o botão da aba à `TabList` e o handle a `Tabs`. |
+| `SetActive(activeTab)` | — | Chamado por `window:SelectTab`; marca `tab.Active` e aplica o estilo ativo/inativo dos botões, rótulos e ícones. |
+| `Destroy()` | — | Destrói a busca anexada, limpa `Tabs` e destrói `Instance`. Chamado por `window:Destroy()`. |
+
+Não há callbacks próprios. A Sidebar é destruída junto com a janela (`window:Destroy()`).
+
+### Exemplo mínimo
+
+```lua
+local sidebar = window.Sidebar
+print(#sidebar.Tabs, sidebar.SearchBox.Text)
+sidebar.SearchBox.Text = "ESP" -- filtra abas e elementos indexados
+```
+
+---
+
+## Search (interno)
+
+A busca é um subsistema interno da `Sidebar` (`src/UI/Search.lua`), não exportado por `Frequency`; não há construtor, método ou campo público para acioná-la diretamente. O caminho público é o campo `window.Sidebar.SearchBox` e o índice `window.SearchEntries`, alimentado pelos elementos com `Title` string criados nas seções.
+
+Comportamento:
+
+- O texto é normalizado com `string.lower(Util.trim(Text))`; busca vazia mostra a `TabList` e oculta `Results`.
+- Com texto, a lista de abas é ocultada e `Results` mostra até **40** resultados (linhas de 44 px), casando por substring literal, sem diferenciar maiúsculas/minúsculas, em `Title` e `Desc` do elemento e `Title` da aba e da seção. Só entram entradas de abas/seções vivas com `Element` não nulo. Sem correspondências, exibe o rótulo `No results`.
+- Clicar em um resultado limpa o campo de busca, seleciona a aba, abre a seção e, em `task.defer`, rola até o elemento e aplica um flash de destaque (sem flash em `LowPower`).
+- `Esc` limpa a busca quando o `SearchBox` está focado.
+- O índice é mantido por `Section`: qualquer construtor de elemento com `config.Title` string adiciona uma entrada `{ Title, Desc, Tab, Section, Element }` em `window.SearchEntries` e em `Section.Entries`; `Destroy()` do elemento ou da seção remove a entrada. `window.SearchEntries` é exposto como array.
+
+Métodos/callbacks públicos: nenhum (o controller interno é criado por `Sidebar` e destruído com ela).
+
+### Exemplo mínimo
+
+```lua
+local window = Frequency:CreateWindow({ Folder = "meu_hub" })
+local tab = window:Tab({ Title = "Home", Icon = "house" })
+local section = tab:Section({ Title = "Visuals" })
+section:Toggle({ Title = "ESP", Desc = "Destaca jogadores", Flag = "esp" })
+window:Open()
+window.Sidebar.SearchBox.Text = "ESP" -- a busca reage à mudança de Text
+```
+
+---
+
 ## Componentes
 
 Todos os componentes são criados pelos construtores da `Section` e retornam um handle com `Instance` (o Frame raiz do componente; `Row` nos controles de linha) e `Destroy()`. Os interativos também têm `Get()`, `Set(value)` e `OnChanged(fn)` — todos aceitam **ponto ou dois-pontos** (`handle.Set(v)` / `handle:Set(v)`). `Title`, `Desc` e `Flag` são opcionais salvo indicação; `Desc` define a altura da linha (56 px com descrição, 44 px sem).
 
+Nos exemplos de componentes abaixo, `section` é uma `Section` criada como no fluxo [Window → Tab → Section](#window).
+
 ### Button
 
-Linha inteira clicável (`Row` + overlay transparente). Não tem estado, `Flag`, `Get`, `Set` nem `OnChanged`.
+Linha inteira clicável (`Row` + overlay transparente). A superfície reage a hover e pressed em `Default`/`Danger`; `Accent` não tem hover, mas tem feedback de pressed com cor própria. Não tem estado, `Flag`, `Get`, `Set` nem `OnChanged`. Com foco por teclado (PC), Return/KeypadEnter/Space disparam o mesmo `Callback` do clique e o anel `FocusRing` indica o foco.
 
 | Config | Tipo | Padrão | Descrição |
 | --- | --- | --- | --- |
 | `Title` | string | `""` | Texto principal. |
 | `Desc` | string? | `nil` | Descrição secundária. |
-| `Variant` | `"Default"` \| `"Accent"` \| `"Danger"` | `"Default"` | `Default`: superfície com hover. `Accent`: preenchimento `Accent`, texto `OnAccent`, sem hover. `Danger`: título e barra de acento em `Error`, superfície com hover. |
+| `Variant` | `"Default"` \| `"Accent"` \| `"Danger"` | `"Default"` | `Default`: superfície com hover e pressed. `Accent`: preenchimento `Accent`, texto `OnAccent`, sem hover; pressed mantém transparência 0 e troca o fundo para `AccentPressed`. `Danger`: título em `Error` e barra de acento em `ErrorFill`, superfície com hover e pressed. |
 | `Callback` | function? | `nil` | `Callback()` sem argumentos, chamado a cada clique. |
 
 Handle: `Instance`, `Destroy()`. Não tem `Get`, `Set`, `OnChanged` nem `Flag`.
 
+Pressed (mouse esquerdo ou toque) tem prioridade sobre hover. Em `Default`/`Danger` o fundo usa `ControlPressedTransparency`; em `Accent` o fundo troca para `AccentPressed` com `BackgroundTransparency = 0`, preservando o contraste de `OnAccent` (veja [Temas e tokens](#temas-e-tokens)). Ao soltar, a superfície volta ao hover se o ponteiro ainda estiver sobre o botão, ou ao estado normal (em `Accent`, `Accent`); sair durante o pressionamento limpa ambos. As transições usam `MotionFast` (imediatas em `LowPower`). `Destroy()` cancela qualquer pressed pendente.
+
+```lua
+local button = section:Button({
+    Title = "Aplicar",
+    Desc = "Salva as alterações",
+    Variant = "Accent",
+    Callback = function() print("Aplicado") end,
+})
+```
+
 ### Toggle
 
-Linha inteira clicável; trilho pill 40×22 com knob animado (0.12 s; sem tween em `LowPower`).
+Linha inteira clicável; o fundo da linha tem hover (`ControlHoverTransparency`) e pressed (`ControlPressedTransparency`), com pressed tendo prioridade sobre hover. Trilho pill 40×22 com knob animado (0.12 s; sem tween em `LowPower`). Com foco por teclado (PC), Return/KeypadEnter/Space alternam o estado pelo mesmo caminho de `State:Set`, `OnChanged` e `Callback`, com anel `FocusRing`.
 
 | Config | Tipo | Padrão | Descrição |
 | --- | --- | --- | --- |
@@ -421,6 +560,19 @@ Handle:
 | `Set(value)` | — | `state:Set(not not value)`; não chama `Callback`. Aceita ponto ou dois-pontos. |
 | `OnChanged(fn)` | Connection | `fn(value, oldValue)`; dispara em qualquer mudança real (inclusive `Set`/`SetFlag`/`LoadConfig`). Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Desconecta tudo e destrói a linha. |
+
+Pressed (mouse esquerdo ou toque) tem prioridade sobre hover; ao soltar, o fundo volta ao hover se o ponteiro permanecer sobre a linha, ou ao normal; sair durante o pressionamento limpa ambos. As transições de superfície usam `MotionFast` (imediatas em `LowPower`) e não alteram o estado, o knob, o trilho nem o `Callback`. `Destroy()` cancela qualquer pressed pendente.
+
+```lua
+local toggle = section:Toggle({
+    Title = "ESP",
+    Desc = "Destaca jogadores",
+    Default = false,
+    Flag = "esp",
+    Callback = function(value) print("ESP:", value) end,
+})
+toggle:Set(true)
+```
 
 ### Slider
 
@@ -449,6 +601,20 @@ Handle:
 | `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Encerra arrasto, desconecta tudo e destrói a linha. |
 
+```lua
+local slider = section:Slider({
+    Title = "Distância",
+    Min = 50,
+    Max = 500,
+    Step = 10,
+    Default = 200,
+    Suffix = "m",
+    Flag = "range",
+    Callback = function(value) print("Distância:", value) end,
+})
+slider:Set(250)
+```
+
 ### Dropdown
 
 Botão de controle arredondado (raio 8, `RadiusSmall`) de 170×28 que abre uma lista em popover no overlay da janela. Suporta seleção única ou múltipla.
@@ -476,6 +642,16 @@ Handle:
 | `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Fecha o popover e destrói a linha. |
 
+```lua
+local dropdown = section:Dropdown({
+    Title = "Modo",
+    Values = { "Baixo", "Médio", "Alto" },
+    Default = "Médio",
+    Flag = "modo",
+    Callback = function(value) print("Modo:", value) end,
+})
+```
+
 ### Input
 
 Campo de texto de uma linha (`TextBox` 170×28) que confirma o valor em `FocusLost` (quando o campo perde o foco).
@@ -485,7 +661,7 @@ Campo de texto de uma linha (`TextBox` 170×28) que confirma o valor em `FocusLo
 | `Title` | string | `""` | Título. |
 | `Desc` | string? | `nil` | Descrição. |
 | `Default` | string | `""` | Texto inicial (`tostring(Default or "")`). |
-| `Placeholder` | string | `""` | Placeholder exibido quando vazio. |
+| `Placeholder` | string | `""` | Placeholder exibido quando vazio, renderizado com `TextPlaceholder`. |
 | `Flag` | string? | `nil` | Flag no store (string). |
 | `Callback` | function? | `nil` | `Callback(text: string)` ao perder o foco, somente se o texto mudou. |
 
@@ -497,6 +673,16 @@ Handle:
 | `Set(value)` | — | `state:Set(tostring(value or ""))`; não chama `Callback`. Aceita ponto ou dois-pontos. |
 | `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Desconecta e destrói. |
+
+```lua
+local input = section:Input({
+    Title = "Apelido",
+    Placeholder = "Digite um nome",
+    Default = "",
+    Flag = "apelido",
+    Callback = function(text) print("Apelido:", text) end,
+})
+```
 
 ### Keybind
 
@@ -512,6 +698,8 @@ Botão de controle arredondado (raio 8, `RadiusSmall`) de 110×28 que captura a 
 
 Interação: clicar no botão inicia a captura (`"Press a key…"`, stroke em `Accent`) e marca `window.CapturingKey = true` (a tecla de toggle da janela é ignorada). `Esc` cancela sem alterar e **não** fecha diálogos abertos nesse instante; `Backspace`/`Delete` limpam para `nil` (confirma se mudou); qualquer outra tecla confirma `KeyCode.Name`. Sem captura, exibe o nome da tecla ou `"None"`. Limpar a tecla grava um marcador `Nil` no snapshot persistido; `LoadConfig`/recarregamento mantêm o Keybind em `nil` (`"None"`) em vez de restaurar o `Default`.
 
+Cancelamento e captura única: fechar a janela, trocar de aba, recolher a seção do Keybind ou destruir o elemento/janela cancela a captura sem alterar o valor nem chamar `Callback`. Existe no máximo uma captura ativa no cliente; iniciar a captura em outro Keybind cancela a anterior (sem `Callback`) e transfere `window.CapturingKey` para a janela dona. Enquanto há captura ativa, a tecla de toggle de nenhuma janela alterna; o evento de tecla que encerra a captura também é suprimido para todas as janelas, e eventos posteriores voltam ao comportamento normal.
+
 Handle:
 
 | Método | Retorno | Descrição |
@@ -520,6 +708,15 @@ Handle:
 | `Set(value)` | — | Aceita nome de tecla (string) ou `Enum.KeyCode`; `nil` limpa. Não chama `Callback`. Aceita ponto ou dois-pontos. |
 | `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Cancela captura, libera `window.CapturingKey` e destrói. |
+
+```lua
+local keybind = section:Keybind({
+    Title = "Tecla de pânico",
+    Default = "F",
+    Flag = "panicKey",
+    Callback = function(name) print("Tecla:", name) end,
+})
+```
 
 ### ColorPicker
 
@@ -544,6 +741,15 @@ Handle:
 | `OnChanged(fn)` | Connection | `fn(value, oldValue)` em qualquer mudança real. Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Fecha o popover e destrói a linha. |
 
+```lua
+local picker = section:ColorPicker({
+    Title = "Cor",
+    Default = Color3.fromRGB(10, 132, 255),
+    Flag = "cor",
+    Callback = function(color) print("Cor:", color) end,
+})
+```
+
 ### ProgressBar
 
 Barra de progresso sem estado no store (não aceita `Flag`, `Callback` nem `OnChanged`).
@@ -563,6 +769,11 @@ Handle:
 | `SetMax(max)` | — | Ignora não finitos; define `Max` e reajusta o valor (se `max <= 0`, valor vira 0). Aceita ponto ou dois-pontos. |
 | `Destroy()` | — | Destrói o componente. |
 
+```lua
+local bar = section:ProgressBar({ Title = "Progresso", Value = 40, Max = 100 })
+bar:Set(75)
+```
+
 ### Paragraph
 
 Bloco de texto com quebra automática de linha (`TextWrapped` + altura automática).
@@ -574,11 +785,22 @@ Bloco de texto com quebra automática de linha (`TextWrapped` + altura automáti
 
 Handle: `Instance`, `Destroy()`.
 
+```lua
+local paragraph = section:Paragraph({
+    Title = "Aviso",
+    Desc = "As alterações são salvas na pasta selecionada.",
+})
+```
+
 ### Divider
 
 Linha horizontal de 1 px (`TextPrimary` com transparência 0.9). Não usa configuração.
 
 Handle: `Instance`, `Destroy()`.
+
+```lua
+local divider = section:Divider()
+```
 
 ### Space
 
@@ -586,9 +808,13 @@ Espaçador vertical invisível.
 
 | Config | Tipo | Padrão | Descrição |
 | --- | --- | --- | --- |
-| `Size` | number | `4` | Altura em pixels (não número → `4`). |
+| `Size` | number | `4` | Altura em pixels; não número, `NaN` ou `±math.huge` → `4`; valor negativo → `0`; os demais valores (inclusive fracionários) são usados como estão. |
 
 Handle: `Instance`, `Destroy()`.
+
+```lua
+local space = section:Space({ Size = 12 })
+```
 
 ---
 
@@ -612,7 +838,7 @@ toast.Dismiss()
 | `Title` | string | `""` | Título (14 Bold). Convertido com `tostring`. |
 | `Content` | string? | `nil` | Texto secundário (13 Regular). String vazia é omitida. |
 | `Icon` | string? | `nil` | Ícone opcional à esquerda (nome embutido, `rbxassetid://…` ou URL); não resolvido → sem ícone. |
-| `Type` | string | `Default` | Cor da barra de acento: `"Success"`, `"Warning"`, `"Error"`, `"Info"`; qualquer outro valor (ou ausente) usa `Accent`. |
+| `Type` | string | `Default` | Cor da barra de acento: token de status do tema `"Success"`, `"Warning"`, `"Error"` ou `"Info"`; qualquer outro valor (ou ausente) usa `Accent`. |
 | `Duration` | number | `4` | Segundos até fechar sozinho. Não número/NaN → `4`. `<= 0`, `math.huge` ou `-math.huge` → não fecha sozinho. |
 | `CanClose` | boolean | `true` | `false` oculta o botão `x` de fechar. |
 
@@ -702,6 +928,7 @@ Comportamento:
 - Fecha por: clique fora (scrim), `window:Close()`, `window:SelectTab(...)`, colapso de seção, `window:Destroy()`, `Overlay:Destroy()` e `handle.Close()`. Abrir outro popover fecha o anterior (disparando o `OnClose` do anterior).
 - `OnClose` é chamado depois da limpeza; quem abriu o popover é responsável por destruir o `Content` (Dropdown e ColorPicker fazem isso no próprio `OnClose`).
 - Abrir um popover fecha o anterior antes de validar o novo; se a validação falhar, retorna `nil`.
+- `Overlay:Open()` limpa o foco da janela antes de abrir o popover; enquanto `IsOpen()` for verdadeiro, a navegação/ativação por teclado do foco é suspensa e limpa. Controles internos de popovers (Dropdown/ColorPicker) ficam para P1-1c.
 
 ---
 
@@ -745,7 +972,7 @@ Créditos: Lucide (ISC) — asset IDs de `Footagesus/Icons` (MIT).
 
 Temas disponíveis: **`Carbon`** (escuro, padrão) e **`Snow`** (claro). O tema (e o `Accent` opcional) é fixado em `CreateWindow`; não há troca em runtime. Nome desconhecido emite `warn` e cai para `Carbon`.
 
-`Accent` pode ser qualquer `Color3`; `OnAccent` é derivado por contraste: luminância `0.2126·R + 0.7152·G + 0.0722·B`; se `> 0.5` → `#0B0C0E`, senão branco. `Accent`/`OnAccent` são usados nas barras do logo, aba ativa, barras de acento e títulos em `Button` `Accent`, trilho/knob do Toggle, preenchimento/knob do Slider, ícone `check`, barra do ProgressBar, barra de toast `Default`, botões `Accent` de Dialog e flash de busca.
+`Accent` pode ser qualquer `Color3`; `OnAccent` é derivado pela regra de contraste WCAG: cada canal sRGB é linearizado (`c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055)^2.4`), a luminância relativa é `0.2126·R + 0.7152·G + 0.0722·B` e escolhe-se a cor de maior razão de contraste entre `#0B0C0E` e `#FFFFFF`. `Accent`/`OnAccent` são usados nas barras do logo, aba ativa, barras de acento e títulos em `Button` `Accent`, trilho/knob do Toggle, preenchimento/knob do Slider, ícone `check`, barra do ProgressBar, barra de toast `Default`, botões `Accent` de Dialog e flash de busca. O estado pressed do `Button` `Accent` usa `AccentPressed = Accent:Lerp(OnAccent, 0.14)`, derivado do `Accent` efetivo (inclusive override); nos dois temas, `OnAccent` sobre `Accent` e `AccentPressed` mantém contraste `>= 4.5:1`.
 
 ### Paletas
 
@@ -753,21 +980,28 @@ Temas disponíveis: **`Carbon`** (escuro, padrão) e **`Snow`** (claro). O tema 
 | --- | --- | --- |
 | `Accent` | `#FFFFFF` | `#0B0C0E` |
 | `OnAccent` | `#0B0C0E` | `#FFFFFF` |
+| `AccentPressed` | `Accent:Lerp(OnAccent, 0.14)` (`≈ #DDDDDD`) | `Accent:Lerp(OnAccent, 0.14)` (`≈ #2D2E30`) |
 | `WindowColor` / `WindowTransparency` | `#0B0C0E` / 0.12 | `#F2F3F5` / 0.04 |
 | `StrokeColor` / `StrokeTransparency` | `#FFFFFF` / 0.86 | `#0B0C0E` / 0.86 |
 | `SurfaceColor` / `SurfaceTransparency` | `#FFFFFF` / 0.94 | `#000000` / 0.955 |
 | `ControlColor` / `ControlTransparency` | `#FFFFFF` / 0.93 | `#000000` / 0.94 |
 | `ControlHoverTransparency` | 0.89 | 0.90 |
+| `ControlPressedTransparency` | 0.87 | 0.88 |
 | `TrackColor` / `TrackTransparency` | `#FFFFFF` / 0.86 | `#000000` / 0.85 |
 | `PopoverColor` / `PopoverTransparency` | `#0F1013` / 0.02 | `#FFFFFF` / 0 |
 | `PopoverStrokeTransparency` | 0.86 | 0.86 |
 | `TextPrimary` / `TextPrimaryTransparency` | `#FFFFFF` / 0 | `#0B0C0E` / 0 |
-| `TextSecondary` / `TextSecondaryTransparency` | `#FFFFFF` / 0.38 | `#0B0C0E` / 0.38 |
-| `TextMuted` / `TextMutedTransparency` | `#FFFFFF` / 0.55 | `#0B0C0E` / 0.55 |
-| `Success` / `Warning` / `Error` / `Info` | `#30D158` / `#FFD60A` / `#FF453A` / `#0A84FF` | iguais |
+| `TextSecondary` / `TextSecondaryTransparency` | `#FFFFFF` / 0.32 | `#0B0C0E` / 0.28 |
+| `TextMuted` / `TextMutedTransparency` | `#FFFFFF` / 0.40 | `#0B0C0E` / 0.36 |
+| `TextPlaceholder` | `#B8BCC4` | `#4A4F57` |
+| `Success` / `Warning` / `Error` / `Info` | `#30D158` / `#FFD60A` / `#FF9E96` / `#6CB8FF` | `#0A5E27` / `#6B4A00` / `#A31B16` / `#0B4A91` |
+| `FocusRing` | `Info` (`#6CB8FF`) | `Info` (`#0B4A91`) |
+| `ErrorFill` / `OnError` | `#FF5A50` / `#0B0C0E` | `#C62828` / `#FFFFFF` |
 | `ScrimColor` / `ScrimTransparency` | `#000000` / 0.45 | `#000000` / 0.45 |
 
-`TextSecondary` e `TextMuted` compartilham a mesma cor base de `TextPrimary`, diferenciando-se pela transparência.
+`TextSecondary` e `TextMuted` compartilham a mesma cor base de `TextPrimary`, diferenciando-se pela transparência. `TextPlaceholder` é uma cor opaca dedicada, distinta de `TextPrimary`/`TextSecondary`, usada nos placeholders de `Input`, `ColorPicker` e da busca da `Sidebar`. `Success`/`Warning`/`Error`/`Info` são cores de foreground (texto/ícone); `ErrorFill` é preenchimento de ações/barras de perigo e `OnError` é o conteúdo sobre `ErrorFill`. `ControlPressedTransparency` é o estado pressionado de `Button` `Default`/`Danger` e `Toggle`, mais opaco que hover e normal; `AccentPressed` é o fundo opaco do pressed do `Button` `Accent` (derivado de `Accent` e `OnAccent`, sem usar `ControlPressedTransparency`). `FocusRing` é um token aditivo derivado de `status.Info` (mesma cor de `Info`) e usado pelo anel `UIStroke` compartilhado da janela para indicar o foco de teclado (PC).
+
+O contraste é avaliado na composição alfa real: `Window` sobre backdrops `#000000`, `#808080` e `#FFFFFF`, e `Surface`/`Control` (incluindo hover e pressed)/`Popover` sobre `Window`. `TextPrimary`, `TextSecondary`, `TextMuted`, `TextPlaceholder` e os foregrounds de status `Success`/`Warning`/`Error`/`Info` mantêm `>= 4.5:1` em ambos os temas; preenchimentos/gráficos de status como `ErrorFill` mantêm `>= 3:1` contra as superfícies; `OnError` sobre `ErrorFill` e `OnAccent` sobre `Accent`/`AccentPressed` mantêm `>= 4.5:1`. `FocusRing` mantém >= 3:1 contra Window, Surface, Control, ControlHover, ControlPressed e Popover nos dois temas e nos três backdrops de teste.
 
 ### Tokens de layout, tipografia e movimento
 
@@ -786,14 +1020,92 @@ Temas disponíveis: **`Carbon`** (escuro, padrão) e **`Snow`** (claro). O tema 
 
 ---
 
+## Config (window.Config)
+
+Módulo de núcleo interno (`src/Core/Config.lua`) responsável pelo arquivo JSON de persistência. Não é exportado por `Frequency`; a instância pública fica em `window.Config` quando `CreateWindow` recebe `Folder` string não vazia (caso contrário é `nil`). Normalmente use os métodos da Window (`SaveConfig`, `LoadConfig`, `DeleteConfig`, `ListConfigs`).
+
+### Como acessar / criação
+
+`Window.new` cria `Config.new({ folder = Folder, read = defaultRead, write = defaultWrite })` quando `Folder` é uma string não vazia. `defaultRead`/`defaultWrite` usam `isfile`, `readfile` e `writefile` de `getfenv()` dentro de `pcall`. Na criação, se houver arquivo legível, ele é decodificado antes de o Store receber `GetFlags()`; por isso as flags carregadas já valem para os elementos criados depois.
+
+### Campo e métodos
+
+| Membro | Retorno | Descrição |
+| --- | --- | --- |
+| `path` | string? | `"Frequency/<Folder>.json"` (em `window.Config` é sempre string; uma instância interna sem `folder` teria `nil`). |
+| `GetFlags()` | table | Cópia profunda das flags em memória. |
+| `SetFlags(flags)` | — | Substitui as flags em memória por uma cópia profunda; valor não-tabela vira `{}`. Não valida nem grava em disco. |
+| `SaveConfig(name, flags)` | boolean | Guarda `flags` (cópia profunda) em `configs[name]` **em memória** e retorna `true`; `false` se `name` não for string não vazia ou `flags` não for tabela. Não grava em disco. |
+| `LoadConfig(name)` | table? | Cópia profunda do snapshot salvo ou `nil` se não existir/nome inválido. Não altera o Store nem grava em disco. |
+| `ListConfigs()` | array | Nomes dos snapshots em ordem alfabética. |
+| `DeleteConfig(name)` | boolean | Remove o snapshot **em memória** e retorna `true`; `false` se inválido/inexistente. Não grava em disco. |
+| `Persist()` | boolean | Codifica `{ version = 1, flags, configs }` (JSON compacto) e chama `write(path, content)` dentro de `pcall`. Retorna `true` se a escrita retornar valor verdadeiro; `false` se `path`/`write` faltarem, se a codificação falhar (valor não serializável, tabela circular etc.) ou se `write` lançar erro/retornar falso. Não lança erro. |
+
+`Config:SaveConfig`, `LoadConfig` e `DeleteConfig` operam apenas em memória; quem grava em disco é `Persist()` (ou os métodos da Window, que o chamam). `Window:SaveConfig` e `Window:DeleteConfig` chamam a persistência imediatamente após a operação em memória, mas retornam apenas o resultado da operação em memória: uma falha de escrita em disco (`Persist()` retornando `false`) não altera esse retorno e mantém o estado/snapshot em memória. `Window:LoadConfig` aplica o snapshot no Store e retorna `true`; se os valores mudarem, o Store notifica e a janela agenda a gravação com debounce de 0.4 s (não é gravação imediata). Detalhes do arquivo e limites em [Persistência e formato do arquivo](#persistência-e-formato-do-arquivo).
+
+Ciclo de vida: criado em `Window.new` quando `Folder` está definido; não tem `Destroy()`; permanece em `window.Config` até a janela ser destruída. No `Window:Destroy()`, se houver alteração pendente, a janela sincroniza `SetFlags(Store:All())` e chama `Persist()` uma última vez (o retorno é ignorado). Não há callbacks.
+
+### Exemplo mínimo
+
+```lua
+local window = Frequency:CreateWindow({ Folder = "meu_hub" })
+local config = window.Config
+if config ~= nil then
+    print(config.path) -- Frequency/meu_hub.json
+    print(config:ListConfigs())
+    config:SetFlags(config:GetFlags()) -- altera apenas o estado em memória
+    print("persistiu:", config:Persist())
+end
+```
+
+---
+
+## Store (window.Store)
+
+Módulo de núcleo interno (`src/Core/Store.lua`) que mantém as flags reativas da janela. Não é exportado por `Frequency`; a instância fica em `window.Store` e é usada internamente pelos elementos com `Flag`. Para o uso comum prefira `window:GetFlag`, `window:SetFlag` e `window:OnFlag`.
+
+### Como acessar / criação
+
+Criado por `Window.new`; `window:Destroy()` chama `Store:Destroy()`. Não há campos públicos documentados além dos métodos abaixo.
+
+### Métodos
+
+| Método | Retorno | Descrição |
+| --- | --- | --- |
+| `Get(flag)` | any | Valor atual ou `nil` (também para `flag == nil`). Flags limpas para `nil` retornam `nil`. |
+| `Has(flag)` | boolean | `true` se a flag existe no store, inclusive uma flag limpa para `nil` (marcador interno). |
+| `Set(flag, value)` | boolean | Retorna `true` se mudou; `false` se `flag == nil`, store destruído ou valor igual (identidade ou deep-equal, tabelas e `Color3` inclusive). Grava `nil` como marcador interno, atualiza e notifica sincronamente `OnFlag(flag)` e `OnChanged` (com fila para reentrância). |
+| `All()` | table | Cópia rasa (`Util.copy`) do mapa bruto de flags; flags limpas aparecem como marcador interno de `nil`; tabelas aninhadas são compartilhadas, não copiadas em profundidade. |
+| `Load(snapshot)` | — | Aplica cada par `flag, valor` via `Set` (desembrulha marcadores de `nil`); não retorna valor. |
+| `OnFlag(flag, fn)` | Connection | `fn(value, oldValue)` a cada mudança real da flag. Se `flag == nil` ou o store estiver destruído, retorna conexão inerte (`Connected = false`, `Disconnect()` vazio). |
+| `OnChanged(fn)` | Connection | `fn(flag, value, oldValue)` a cada mudança real de qualquer flag. |
+| `Destroy()` | — | Idempotente; limpa a fila e desconecta todos os listeners. Depois disso `Set`/`Load` viram no-op, `OnFlag` retorna conexão inerte e `Get`/`Has` continuam lendo o mapa. |
+
+Conexões têm `Connected` e `Disconnect()` (veja [Conexões](#conexões)); os callbacks são chamados via `pcall`/`warn`. A ligação com persistência é feita pela janela: cada mudança no Store atualiza `window.Config:SetFlags(Store:All())` e agenda gravação com debounce de 0.4 s (quando `Folder` está definido).
+
+### Exemplo mínimo
+
+```lua
+local store = window.Store
+local connection = store:OnFlag("esp", function(value, oldValue)
+    print("esp:", oldValue, "->", value)
+end)
+store:Set("esp", true)
+print(store:Get("esp"), store:Has("esp"))
+connection:Disconnect()
+```
+
+---
+
 ## Persistência e formato do arquivo
 
 Ativada apenas quando `CreateWindow` recebe `Folder = "<nome>"` (string não vazia).
 
 - **Arquivo:** `Frequency/<Folder>.json` (criado no diretório de trabalho do executor).
-- **Leitura/escrita:** funções `isfile`, `readfile` e `writefile` do ambiente do executor (`getfenv()`), sempre dentro de `pcall`. Sem essas funções, ou se falharem, a persistência opera só em memória (snapshots continuam funcionando; gravar em disco falha silenciosamente).
+- **Leitura/escrita:** funções `isfile`, `readfile` e `writefile` do ambiente do executor (`getfenv()`), dentro de `pcall`. A escrita padrão considera sucesso quando a chamada a `writefile` termina sem erro (o valor retornado por `writefile` não é inspecionado); sem essas funções, ou se lançarem erro, a persistência opera só em memória: o estado e os snapshots continuam funcionando, `Persist()` retorna `false` e a falha é silenciosa. Veja [Config (window.Config)](#config-windowconfig).
 - **Carga inicial:** o arquivo é lido em `CreateWindow`, antes de qualquer elemento existir; as flags carregadas valem como valor inicial dos elementos com `Flag`.
-- **Gravação:** mudanças de flag (inclusive defaults gravados ao criar elementos com `Flag`, `SetFlag`, `LoadConfig` e `handle.Set`) agendam uma gravação com **debounce de 0.4 s** (só a última gravação agendada roda). `SaveConfig` e `DeleteConfig` gravam imediatamente e cancelam agendamentos pendentes. `window:Destroy()` grava imediatamente qualquer alteração pendente.
+- **Snapshot em memória vs. disco:** cada mudança de flag no Store (inclusive defaults gravados ao criar elementos com `Flag`, `SetFlag`, `handle.Set`, `LoadConfig` e interações) atualiza o snapshot em memória (`window.Config:SetFlags(Store:All())`) e agenda uma gravação em disco com **debounce de 0.4 s** (`task.delay`; só a última gravação agendada roda).
+- **`SaveConfig`/`DeleteConfig`/`LoadConfig`:** `window:SaveConfig` e `window:DeleteConfig` alteram o snapshot em memória e chamam `Persist()` imediatamente, cancelando agendamentos pendentes pela geração; seus retornos booleanos indicam apenas se o snapshot foi salvo/removido em memória, e uma falha de escrita (`Persist()` retornando `false`) não é propagada. `window:LoadConfig` faz merge no Store e retorna `true`/`false`; se os valores mudarem, a atualização do snapshot e o agendamento de 0.4 s ocorrem pelas notificações do Store, sem gravação imediata. `window:Destroy()` grava imediatamente se houver alteração pendente.
 - **`Folder = nil` (padrão):** nenhum arquivo é criado ou lido; `SaveConfig`/`LoadConfig`/`DeleteConfig` retornam `false` e `ListConfigs` retorna `{}`.
 - **Cópias profundas:** `GetFlags`, `SetFlags`, `SaveConfig` e `LoadConfig` copiam tabelas aninhadas em profundidade; mutações posteriores no objeto retornado ou no snapshot não vazam para o store nem para os snapshots salvos. Flags limpas (`nil`) são preservadas como marcadores `{ "__type": "Nil" }` (veja [Codificação de valores](#codificação-de-valores)).
 

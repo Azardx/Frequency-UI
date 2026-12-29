@@ -43,7 +43,7 @@ function Sidebar.new(window)
 		TextColor3 = theme.TextPrimary,
 		TextTransparency = theme.TextPrimaryTransparency,
 		PlaceholderText = "Search…",
-		PlaceholderColor3 = theme.TextSecondary,
+		PlaceholderColor3 = theme.TextPlaceholder,
 		Text = "",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,

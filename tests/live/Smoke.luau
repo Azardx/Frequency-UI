@@ -225,6 +225,52 @@ local function activateButton(button)
 	return false
 end
 
+local function pressKey(keyCode)
+	local userInputService = game:GetService("UserInputService")
+	local input = {
+		UserInputType = Enum.UserInputType.Keyboard,
+		KeyCode = keyCode,
+	}
+	local getconnections = getExecutorFunction("getconnections")
+	if getconnections ~= nil then
+		local okConnections, connections = pcall(getconnections, userInputService.InputBegan)
+		if okConnections and type(connections) == "table" and #connections > 0 then
+			local invoked = false
+			for _, connection in ipairs(connections) do
+				local callback = connection.Function or connection.func
+				if type(callback) == "function" then
+					local okCallback, err = pcall(callback, input, false)
+					if not okCallback then
+						warn("[Smoke] InputBegan callback error: " .. tostring(err))
+					end
+					invoked = true
+				elseif type(connection.Fire) == "function" then
+					pcall(connection.Fire, connection)
+					invoked = true
+				end
+			end
+			if invoked then
+				task.wait(0.05)
+				return true
+			end
+		end
+	end
+	local okService, virtualInput = pcall(function()
+		return game:GetService("VirtualInputManager")
+	end)
+	if okService and virtualInput ~= nil then
+		local ok = pcall(function()
+			virtualInput:SendKeyEvent(true, keyCode, false, game)
+			virtualInput:SendKeyEvent(false, keyCode, false, game)
+		end)
+		if ok then
+			task.wait(0.05)
+			return true
+		end
+	end
+	return false
+end
+
 local PERSIST_FOLDER = "FrequencySmokeConfig"
 local PERSIST_PATH = "Frequency/" .. PERSIST_FOLDER .. ".json"
 
@@ -686,6 +732,22 @@ local ok, result = xpcall(function()
 	smokeState.toast = toast
 	smokeState.dialog = dialog
 
+	-- Keybind listener was connected before the dialog: Escape cancels capture without closing the dialog.
+	assert(keybind.Get() == "F4", "keybind value before escape test should be F4")
+	assert(pressKey(Enum.KeyCode.Escape), "could not press Escape for capture test")
+	assert(window.CapturingKey == false, "Escape should cancel keybind capture")
+	assert(keybind.Get() == "F4", "Escape cancel must not change keybind value")
+	assert(keybindButton.Text == "F4", "keybind button should restore current value after Escape")
+	assert(dialog.Instance.Parent ~= nil, "Escape that cancels capture must not close an open dialog")
+	assert(window.Overlay:IsOpen() == true, "Escape that cancels capture must not close the popover")
+	local restarted = activateButton(keybindButton)
+	if not restarted or not window.CapturingKey then
+		window.Overlay:Close()
+		assert(activateButton(keybindButton), "could not restart keybind capture before destroy")
+	end
+	assert(window.CapturingKey == true, "keybind capture should be active before destroy")
+	assert(string.find(keybindButton.Text, "Press a key", 1, true) ~= nil, "keybind button should show capture prompt again")
+
 	-- Destroy mid-flight: popover, keybind capture, toast and dialog are all live.
 	window:Destroy()
 	assert(destroyCount == 1, "window OnDestroy should fire once")
@@ -694,6 +756,549 @@ local ok, result = xpcall(function()
 	assert(#Frequency.windows == 0, "window destroy should remove it from Frequency.windows")
 	assert(window.Instance.Parent == nil, "window ScreenGui should be removed")
 
+	-- Capture lifecycle scenarios on separate windows.
+	local aChanges = 0
+	local captureA = Frequency:CreateWindow({ Title = "Capture A", OpenButton = false, ToggleKey = false, LowPower = true })
+	captureA:Open()
+	local aTab1 = captureA:Tab({ Title = "One", Icon = "house" })
+	local aTab2 = captureA:Tab({ Title = "Two", Icon = "settings" })
+	local aSection1 = aTab1:Section({ Title = "Main", Opened = true })
+	local aSection2 = aTab1:Section({ Title = "Other", Opened = true })
+	aTab2:Section({ Title = "Second tab", Opened = true })
+	local aKeybind = aSection1:Keybind({
+		Title = "Capture A",
+		Default = "F1",
+		Flag = "smoke_capture_a",
+		Callback = function()
+			aChanges += 1
+		end,
+	})
+	local aKeybind2 = aSection2:Keybind({
+		Title = "Capture A2",
+		Default = "F2",
+		Flag = "smoke_capture_a2",
+		Callback = function()
+			aChanges += 1
+		end,
+	})
+	local aButton = findControlButton(aKeybind, "Keybind")
+	local aButton2 = findControlButton(aKeybind2, "Keybind")
+	assert(aButton ~= nil and aButton2 ~= nil, "capture test keybind buttons not found")
+
+	-- Layer listener already exists: Escape cancels capture first and is consumed, keeping the dialog open.
+	local escapeDialog = Frequency:Dialog({ Title = "Escape Capture", Content = "Layer first" })
+	assert(type(escapeDialog) == "table" and escapeDialog.Instance ~= nil, "escape dialog did not show")
+	assert(activateButton(aButton), "could not start capture A")
+	assert(captureA.CapturingKey == true, "capture A did not mark CapturingKey")
+	assert(pressKey(Enum.KeyCode.Escape), "could not press Escape with dialog open")
+	assert(captureA.CapturingKey == false, "Escape should cancel capture A")
+	assert(aKeybind.Get() == "F1" and aChanges == 0, "Escape cancel must not change value or call Callback")
+	assert(aButton.Text == "F1", "keybind button should restore F1 after Escape")
+	assert(escapeDialog.Instance.Parent ~= nil, "Escape cancel must not close the dialog")
+	assert(pressKey(Enum.KeyCode.Escape), "could not press second Escape")
+	assert(escapeDialog.Instance.Parent == nil, "Escape should close the dialog after capture is gone")
+
+	-- Confirm key and Backspace still commit normally.
+	assert(activateButton(aButton) and captureA.CapturingKey == true, "could not restart capture A for confirm")
+	assert(pressKey(Enum.KeyCode.K), "could not press K")
+	assert(captureA.CapturingKey == false and aKeybind.Get() == "K" and aChanges == 1, "confirm key should commit and call Callback once")
+	assert(aButton.Text == "K", "confirm key should update button text")
+	assert(activateButton(aButton) and captureA.CapturingKey == true, "could not start capture A for clear")
+	assert(pressKey(Enum.KeyCode.Backspace), "could not press Backspace")
+	assert(captureA.CapturingKey == false and aKeybind.Get() == nil and aChanges == 2, "Backspace should clear keybind value")
+	assert(aButton.Text == "None", "cleared keybind should display None")
+
+	-- Same-window transfer: a second Keybind takes over the single capture.
+	assert(activateButton(aButton) and captureA.CapturingKey == true, "could not start capture A for transfer")
+	assert(activateButton(aButton2), "could not click second keybind")
+	assert(aChanges == 2 and aKeybind.Get() == nil, "transfer must not commit or call Callback on previous keybind")
+	assert(aButton.Text == "None", "previous keybind should restore its value on transfer")
+	assert(captureA.CapturingKey == true, "window should still capture after same-window transfer")
+	assert(aKeybind2.Get() == "F2", "second keybind value should stay unchanged before key")
+	assert(string.find(aButton2.Text, "Press a key", 1, true) ~= nil, "second keybind should show capture prompt")
+	assert(pressKey(Enum.KeyCode.J), "could not press J")
+	assert(aKeybind2.Get() == "J" and aChanges == 3 and captureA.CapturingKey == false, "second keybind should own the next key")
+	assert(aKeybind.Get() == nil and aButton.Text == "None", "first keybind must remain untouched")
+
+	-- Window:Close cancels active capture without committing.
+	assert(activateButton(aButton) and captureA.CapturingKey == true, "could not start capture for close test")
+	captureA:Close()
+	assert(captureA:IsOpen() == false, "capture A should be closed")
+	assert(captureA.CapturingKey == false, "Window:Close should cancel keybind capture")
+	assert(aKeybind.Get() == nil and aChanges == 3 and aButton.Text == "None", "Window:Close cancel must not change value or call Callback")
+	captureA:Open()
+
+	-- Tab switch cancels active capture in that window.
+	assert(activateButton(aButton) and captureA.CapturingKey == true, "could not start capture for tab switch")
+	assert(captureA:SelectTab(aTab2) == aTab2, "SelectTab should return target tab")
+	assert(captureA.CapturingKey == false, "SelectTab should cancel keybind capture")
+	assert(aKeybind.Get() == nil and aChanges == 3 and aButton.Text == "None", "SelectTab cancel must not commit")
+	assert(captureA:SelectTab(aTab1) == aTab1, "SelectTab back should return first tab")
+
+	-- Collapsing another section must not cancel capture; collapsing the owning section must.
+	assert(activateButton(aButton) and captureA.CapturingKey == true, "could not start capture for section test")
+	aSection2:SetOpen(false)
+	assert(captureA.CapturingKey == true, "collapsing another section must not cancel capture")
+	assert(string.find(aButton.Text, "Press a key", 1, true) ~= nil, "capture prompt should remain after unrelated collapse")
+	assert(aKeybind.Get() == nil and aChanges == 3, "unrelated collapse must not commit")
+	aSection1:SetOpen(false)
+	assert(captureA.CapturingKey == false, "collapsing owning section should cancel capture")
+	assert(aKeybind.Get() == nil and aChanges == 3 and aButton.Text == "None", "section collapse cancel must not commit")
+	aSection1:SetOpen(true)
+	aSection2:SetOpen(true)
+
+	-- Destroying the keybind cancels its own capture.
+	assert(activateButton(aButton) and captureA.CapturingKey == true, "could not start capture for destroy keybind")
+	aKeybind:Destroy()
+	assert(captureA.CapturingKey == false, "keybind Destroy should cancel capture")
+	assert(aChanges == 3, "keybind Destroy must not call Callback")
+
+	-- Destroying the window cancels capture owned by it without committing.
+	assert(activateButton(aButton2) and captureA.CapturingKey == true, "could not start capture A2 for window destroy")
+	captureA:Destroy()
+	assert(captureA.CapturingKey == false, "window Destroy should cancel capture")
+	assert(aKeybind2.Get() == "J" and aChanges == 3, "window Destroy cancel must not commit")
+	assert(#Frequency.windows == 0, "captureA destroy should leave no windows")
+
+	-- Two windows: a new capture takes global ownership; unrelated window actions do not cancel it.
+	local bChanges = 0
+	local winB = Frequency:CreateWindow({ Title = "Capture B", OpenButton = false, ToggleKey = false, LowPower = true })
+	winB:Open()
+	local bTab1 = winB:Tab({ Title = "One", Icon = "house" })
+	local bTab2 = winB:Tab({ Title = "Two", Icon = "settings" })
+	local bSection = bTab1:Section({ Title = "Main", Opened = true })
+	local bKeybind = bSection:Keybind({
+		Title = "Capture B",
+		Default = "F3",
+		Flag = "smoke_capture_b",
+		Callback = function()
+			bChanges += 1
+		end,
+	})
+	local bButton = findControlButton(bKeybind, "Keybind")
+	assert(bButton ~= nil, "capture B keybind button not found")
+	local cChanges = 0
+	local winC = Frequency:CreateWindow({ Title = "Capture C", OpenButton = false, ToggleKey = false, LowPower = true })
+	winC:Open()
+	local cTab = winC:Tab({ Title = "One", Icon = "house" })
+	local cSection = cTab:Section({ Title = "Main", Opened = true })
+	local cKeybind = cSection:Keybind({
+		Title = "Capture C",
+		Default = "F4",
+		Flag = "smoke_capture_c",
+		Callback = function()
+			cChanges += 1
+		end,
+	})
+	local cButton = findControlButton(cKeybind, "Keybind")
+	assert(cButton ~= nil, "capture C keybind button not found")
+	assert(activateButton(bButton) and winB.CapturingKey == true and winC.CapturingKey == false, "capture B did not start")
+	assert(activateButton(cButton) and winC.CapturingKey == true, "capture C did not start")
+	assert(winB.CapturingKey == false, "transferring capture should clear previous window flag")
+	assert(bButton.Text == "F3" and bKeybind.Get() == "F3", "transfer should restore previous keybind display and keep value")
+	assert(bChanges == 0, "transfer must not call previous Callback")
+	assert(string.find(cButton.Text, "Press a key", 1, true) ~= nil and cKeybind.Get() == "F4", "new owner should be capturing with value intact")
+	assert(pressKey(Enum.KeyCode.H), "could not press H")
+	assert(cKeybind.Get() == "H" and cChanges == 1 and winC.CapturingKey == false, "new owner should commit the key")
+	assert(bKeybind.Get() == "F3" and bChanges == 0, "old owner must not receive the committed key")
+
+	assert(activateButton(cButton) and winC.CapturingKey == true, "could not restart capture C")
+	assert(winB:SelectTab(bTab2) == bTab2, "winB SelectTab should succeed")
+	assert(winC.CapturingKey == true, "another window's tab switch must not cancel capture C")
+	assert(string.find(cButton.Text, "Press a key", 1, true) ~= nil, "capture C prompt should remain after winB tab switch")
+	bSection:SetOpen(false)
+	assert(winC.CapturingKey == true, "another window's section collapse must not cancel capture C")
+	winB:Close()
+	assert(winC.CapturingKey == true, "another window's close must not cancel capture C")
+	winB:Destroy()
+	assert(winC.CapturingKey == true and string.find(cButton.Text, "Press a key", 1, true) ~= nil, "winB destroy must not cancel capture C")
+	assert(pressKey(Enum.KeyCode.L), "could not press L")
+	assert(cKeybind.Get() == "L" and cChanges == 2 and winC.CapturingKey == false, "capture C should still own the next key")
+	winC:Destroy()
+	assert(winC.CapturingKey == false, "winC destroy should clear window flag")
+	assert(cKeybind.Get() == "L" and cChanges == 2, "winC destroy must not commit or call Callback")
+	assert(#Frequency.windows == 0, "all capture test windows should be destroyed")
+
+	-- ToggleKey is suppressed globally while a capture is active and for the event that ends it.
+	local tgHitsA = 0
+	local tgA = Frequency:CreateWindow({ Title = "Toggle A", OpenButton = false, ToggleKey = "RightShift", LowPower = true })
+	tgA:Open()
+	local tgATab1 = tgA:Tab({ Title = "One", Icon = "house" })
+	local tgATab2 = tgA:Tab({ Title = "Two", Icon = "settings" })
+	local tgASection = tgATab1:Section({ Title = "Main", Opened = true })
+	local tgAKeybind = tgASection:Keybind({
+		Title = "Toggle Capture A",
+		Default = "F1",
+		Flag = "smoke_toggle_a",
+		Callback = function()
+			tgHitsA += 1
+		end,
+	})
+	local tgAButton = findControlButton(tgAKeybind, "Keybind")
+	assert(tgAButton ~= nil, "toggle test keybind button not found")
+	local tgB = Frequency:CreateWindow({ Title = "Toggle B", OpenButton = false, ToggleKey = "RightShift", LowPower = true })
+	tgB:Open()
+	local tgBTab = tgB:Tab({ Title = "One", Icon = "house" })
+	local tgBSection = tgBTab:Section({ Title = "Main", Opened = true })
+	tgBSection:Keybind({ Title = "Toggle Capture B", Default = "F2", Flag = "smoke_toggle_b" })
+	assert(tgA:IsOpen() == true and tgB:IsOpen() == true, "toggle test windows should start open")
+
+	-- Two windows with RightShift: capture in A, press RightShift; A captures it and neither window toggles.
+	assert(activateButton(tgAButton) and tgA.CapturingKey == true, "could not start toggle capture in A")
+	assert(pressKey(Enum.KeyCode.RightShift), "could not press RightShift for toggle scenario A")
+	assert(tgA.CapturingKey == false, "RightShift should end capture A")
+	assert(tgAKeybind.Get() == "RightShift" and tgHitsA == 1, "A should capture RightShift")
+	assert(tgA:IsOpen() == true, "ending key must not toggle window A")
+	assert(tgB:IsOpen() == true, "active capture in A must not toggle window B")
+
+	-- After the ending event, the next RightShift toggles normally.
+	tgB:SetToggleKey(false)
+	assert(pressKey(Enum.KeyCode.RightShift), "could not press RightShift after capture ended")
+	assert(tgA:IsOpen() == false, "ToggleKey should close A after capture ended")
+	assert(pressKey(Enum.KeyCode.RightShift), "could not press RightShift to reopen A")
+	assert(tgA:IsOpen() == true, "ToggleKey should reopen A")
+	assert(tgB:IsOpen() == true, "disabled toggle B should stay open")
+
+	-- Window created after capture started must not toggle on the ending RightShift.
+	assert(activateButton(tgAButton) and tgA.CapturingKey == true, "could not start capture A for late window")
+	local tgLate = Frequency:CreateWindow({ Title = "Toggle Late", OpenButton = false, ToggleKey = "RightShift", LowPower = true })
+	tgLate:Open()
+	assert(pressKey(Enum.KeyCode.RightShift), "could not press RightShift for late window scenario")
+	assert(tgA.CapturingKey == false and tgLate.CapturingKey == false, "late window scenario should end capture")
+	assert(tgA:IsOpen() == true and tgLate:IsOpen() == true, "late window must not toggle on ending RightShift")
+
+	-- A different ToggleKey pressed during capture is captured by A and does not toggle B.
+	tgLate:SetToggleKey("F6")
+	assert(activateButton(tgAButton) and tgA.CapturingKey == true, "could not start capture A for F6 scenario")
+	local tgCLate = Frequency:CreateWindow({ Title = "Toggle C Late", OpenButton = false, ToggleKey = "F6", LowPower = true })
+	tgCLate:Open()
+	assert(pressKey(Enum.KeyCode.F6), "could not press F6 during capture A")
+	assert(tgA.CapturingKey == false and tgAKeybind.Get() == "F6" and tgHitsA == 2, "A should capture F6")
+	assert(tgA:IsOpen() == true and tgLate:IsOpen() == true and tgCLate:IsOpen() == true, "F6 must not toggle any window during capture")
+	tgLate:SetToggleKey(false)
+	tgCLate:SetToggleKey(false)
+
+	-- Backspace ending capture must not toggle a window whose ToggleKey is Backspace; the next Backspace does.
+	assert(activateButton(tgAButton) and tgA.CapturingKey == true, "could not start capture A for Backspace scenario")
+	local tgBack = Frequency:CreateWindow({ Title = "Toggle Back", OpenButton = false, ToggleKey = "Backspace", LowPower = true })
+	tgBack:Open()
+	local tgHitsBeforeBackspace = tgHitsA
+	assert(pressKey(Enum.KeyCode.Backspace), "could not press Backspace ending capture")
+	assert(tgA.CapturingKey == false and tgAKeybind.Get() == nil, "Backspace should clear keybind value")
+	assert(tgHitsA == tgHitsBeforeBackspace + 1, "Backspace clearing should call Callback")
+	assert(tgBack:IsOpen() == true and tgA:IsOpen() == true, "Backspace ending capture must not toggle windows")
+	assert(pressKey(Enum.KeyCode.Backspace), "could not press Backspace after capture ended")
+	assert(tgBack:IsOpen() == false, "next Backspace should toggle its window")
+
+	-- After Close cancels capture, the next ToggleKey press opens the window.
+	assert(tgA:IsOpen() == true, "toggle A should still be open before Close test")
+	local tgHitsBeforeClose = tgHitsA
+	assert(activateButton(tgAButton) and tgA.CapturingKey == true, "could not start capture A for Close cancel")
+	tgA:Close()
+	assert(tgA.CapturingKey == false, "Close should cancel capture")
+	assert(tgAKeybind.Get() == nil and tgHitsA == tgHitsBeforeClose, "Close cancel must not commit")
+	assert(pressKey(Enum.KeyCode.RightShift), "could not press RightShift after Close cancel")
+	assert(tgA:IsOpen() == true, "ToggleKey should open A after Close cancel")
+
+	-- After SelectTab cancels capture, the next ToggleKey press toggles the window.
+	local tgHitsBeforeTab = tgHitsA
+	assert(activateButton(tgAButton) and tgA.CapturingKey == true, "could not start capture A for SelectTab cancel")
+	assert(tgA:SelectTab(tgATab2) == tgATab2, "toggle test SelectTab should succeed")
+	assert(tgA.CapturingKey == false, "SelectTab should cancel capture")
+	assert(tgAKeybind.Get() == nil and tgHitsA == tgHitsBeforeTab, "SelectTab cancel must not commit")
+	assert(pressKey(Enum.KeyCode.RightShift), "could not press RightShift after SelectTab cancel")
+	assert(tgA:IsOpen() == false, "ToggleKey should close A after SelectTab cancel")
+	assert(pressKey(Enum.KeyCode.RightShift), "could not reopen A after SelectTab cancel")
+	assert(tgA:IsOpen() == true, "ToggleKey should reopen A after SelectTab cancel")
+	tgA:SelectTab(tgATab1)
+
+	-- After section collapse cancels capture, the next ToggleKey press toggles the window.
+	local tgHitsBeforeSection = tgHitsA
+	assert(activateButton(tgAButton) and tgA.CapturingKey == true, "could not start capture A for section cancel")
+	tgASection:SetOpen(false)
+	assert(tgA.CapturingKey == false, "section collapse should cancel capture")
+	assert(tgAKeybind.Get() == nil and tgHitsA == tgHitsBeforeSection, "section cancel must not commit")
+	assert(pressKey(Enum.KeyCode.RightShift), "could not press RightShift after section cancel")
+	assert(tgA:IsOpen() == false, "ToggleKey should close A after section cancel")
+	tgA:Open()
+	tgASection:SetOpen(true)
+
+	tgBack:Destroy()
+	tgCLate:Destroy()
+	tgLate:Destroy()
+	tgB:Destroy()
+	tgA:Destroy()
+	assert(#Frequency.windows == 0, "all toggle test windows should be destroyed")
+
+	do
+		-- Keyboard focus (PC) core.
+		local userInputService = game:GetService("UserInputService")
+		-- Close the main scenario dialog so Layer.hasDialog() does not suppress focus tests.
+		if smokeState.dialog ~= nil then
+			smokeState.dialog:Close()
+		end
+		local focusWin = Frequency:CreateWindow({
+			Title = "Focus Smoke",
+			OpenButton = false,
+			ToggleKey = false,
+			LowPower = true,
+		})
+		focusWin:Open()
+		assert(focusWin:IsOpen() == true, "focus window should open")
+
+		local tabOne = focusWin:Tab({ Title = "Focus One", Icon = "home" })
+		local tabTwo = focusWin:Tab({ Title = "Focus Two", Icon = "settings" })
+		local openSection = tabOne:Section({ Title = "Open Section", Opened = true, Columns = 1 })
+		local buttonHits = 0
+		local focusButton = openSection:Button({
+			Title = "Focus Button",
+			Callback = function()
+				buttonHits += 1
+			end,
+		})
+		local toggleHits = 0
+		local focusToggle = openSection:Toggle({
+			Title = "Focus Toggle",
+			Default = false,
+			Callback = function()
+				toggleHits += 1
+			end,
+		})
+		local focusDropdown = openSection:Dropdown({
+			Title = "Focus Dropdown",
+			Values = { "Alpha", "Beta" },
+			Default = "Alpha",
+		})
+		local focusColor = openSection:ColorPicker({
+			Title = "Focus Color",
+			Default = Color3.fromRGB(120, 120, 120),
+		})
+		local focusKeybind = openSection:Keybind({
+			Title = "Focus Keybind",
+			Default = "F1",
+		})
+		local closedSection = tabOne:Section({ Title = "Closed Section", Opened = false, Columns = 1 })
+		local closedButton = closedSection:Button({ Title = "Hidden Button", Callback = function() end })
+		local tabTwoSection = tabTwo:Section({ Title = "Tab Two Section", Opened = true, Columns = 1 })
+		local tabTwoButton = tabTwoSection:Button({ Title = "Tab Two Button", Callback = function() end })
+
+		local function focusItemFor(visual)
+			for _, item in ipairs(focusWin._fItems) do
+				if item.v == visual then
+					return item
+				end
+			end
+			return nil
+		end
+
+		local tabOneItem = focusItemFor(tabOne.Button)
+		local tabTwoItem = focusItemFor(tabTwo.Button)
+		local openHeaderItem = focusItemFor(openSection.Header)
+		local focusButtonItem = focusItemFor(focusButton.Instance)
+		local focusToggleItem = focusItemFor(focusToggle.Instance)
+		local closedHeaderItem = focusItemFor(closedSection.Header)
+		local closedButtonItem = focusItemFor(closedButton.Instance)
+		local tabTwoHeaderItem = focusItemFor(tabTwoSection.Header)
+		local tabTwoButtonItem = focusItemFor(tabTwoButton.Instance)
+
+		assert(#focusWin._fItems == 9, "focus registry should contain nine visible/hidden registered items")
+		assert(focusWin._fItems[1].v == tabOne.Button, "first focus item should be first tab button")
+		assert(focusWin._fItems[2].v == tabTwo.Button, "second focus item should be second tab button")
+		assert(focusWin._fItems[3] == openHeaderItem, "third focus item should be open section header")
+		assert(focusWin._fItems[4] == focusButtonItem, "fourth focus item should be button")
+		assert(focusWin._fItems[5] == focusToggleItem, "fifth focus item should be toggle")
+		assert(focusWin._fItems[6] == closedHeaderItem, "sixth focus item should be closed section header")
+		assert(focusWin._fItems[7] == closedButtonItem, "seventh focus item should be hidden closed button")
+		assert(focusWin._fItems[8] == tabTwoHeaderItem, "eighth focus item should be inactive tab section header")
+		assert(focusWin._fItems[9] == tabTwoButtonItem, "ninth focus item should be inactive tab button")
+
+		-- Tab order skips hidden items and wraps.
+		focusWin:_BlurFocus()
+		assert(pressKey(Enum.KeyCode.Tab), "could not press Tab for focus order")
+		assert(focusWin._fCur == tabOneItem, "Tab should focus first tab button")
+		assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == tabOne.Button, "focus ring should attach to first tab button")
+		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == tabTwoItem, "Tab should focus second tab button")
+		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == openHeaderItem, "Tab should focus open section header")
+		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == focusButtonItem, "Tab should focus button")
+		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == focusToggleItem, "Tab should focus toggle")
+		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == closedHeaderItem, "Tab should focus closed section header")
+		assert(pressKey(Enum.KeyCode.Tab) and focusWin._fCur == tabOneItem, "Tab should wrap to first visible focus item")
+		focusWin:_MoveFocus(-1)
+		assert(focusWin._fCur == closedHeaderItem, "reverse focus should go to last visible item")
+		focusWin:_BlurFocus()
+		focusWin:_MoveFocus(-1)
+		assert(focusWin._fCur == closedHeaderItem, "reverse focus from none should go to last visible item")
+		focusWin:_MoveFocus(-1)
+		assert(focusWin._fCur == focusToggleItem, "reverse focus should move backward")
+		focusWin:_MoveFocus(-1)
+		assert(focusWin._fCur == focusButtonItem, "reverse focus should continue backward")
+		focusWin:_BlurFocus()
+
+		-- Collapsing a section clears focus inside its hidden Body.
+		focusWin:_SetFocus(focusButtonItem)
+		openSection:SetOpen(false)
+		assert(focusWin._fCur == nil, "closing a section should blur focus inside its Body")
+		assert(focusWin._fStroke.Enabled == false, "closing a section should hide focus ring")
+		openSection:SetOpen(true)
+
+		-- Switching tabs validates focus.
+		focusWin:_SetFocus(focusButtonItem)
+		focusWin:SelectTab(2)
+		assert(focusWin._fCur == nil, "switching tabs should blur focus inside old tab")
+		focusWin:_SetFocus(tabTwoItem)
+		focusWin:SelectTab(2)
+		assert(focusWin._fCur == tabTwoItem, "visible tab button should keep focus after tab switch")
+		focusWin:SelectTab(1)
+		focusWin:_BlurFocus()
+
+		-- Enter, KeypadEnter and Space activate through the same click path.
+		focusWin:_SetFocus(focusButtonItem)
+		local beforeButton = buttonHits
+		assert(pressKey(Enum.KeyCode.Return), "could not press Return on button")
+		assert(buttonHits == beforeButton + 1, "Return should activate focused button once")
+		assert(pressKey(Enum.KeyCode.KeypadEnter), "could not press KeypadEnter on button")
+		assert(buttonHits == beforeButton + 2, "KeypadEnter should activate focused button once")
+		assert(pressKey(Enum.KeyCode.Space), "could not press Space on button")
+		assert(buttonHits == beforeButton + 3, "Space should activate focused button once")
+
+		focusWin:_SetFocus(focusToggleItem)
+		assert(pressKey(Enum.KeyCode.Return), "could not press Return on toggle")
+		assert(focusToggle.Get() == true and toggleHits == 1, "Return should toggle and call Callback once")
+		assert(pressKey(Enum.KeyCode.KeypadEnter), "could not press KeypadEnter on toggle")
+		assert(focusToggle.Get() == false and toggleHits == 2, "KeypadEnter should toggle and call Callback once")
+		assert(pressKey(Enum.KeyCode.Space), "could not press Space on toggle")
+		assert(focusToggle.Get() == true and toggleHits == 3, "Space should toggle and call Callback once")
+
+		focusWin:_SetFocus(openHeaderItem)
+		assert(pressKey(Enum.KeyCode.Return), "could not press Return on section header")
+		assert(openSection.Open == false, "Return should collapse focused section header")
+		assert(focusWin._fCur == openHeaderItem, "header should remain focused after collapse")
+		assert(pressKey(Enum.KeyCode.KeypadEnter), "could not press KeypadEnter on section header")
+		assert(openSection.Open == true, "KeypadEnter should expand focused section header")
+		assert(pressKey(Enum.KeyCode.Space), "could not press Space on section header")
+		assert(openSection.Open == false, "Space should collapse focused section header")
+		openSection:SetOpen(true)
+
+		focusWin:_SetFocus(tabTwoItem)
+		assert(pressKey(Enum.KeyCode.Return), "could not press Return on tab")
+		assert(focusWin.SelectedTab == tabTwo, "Return should select focused tab")
+		focusWin:_SetFocus(tabOneItem)
+		assert(pressKey(Enum.KeyCode.KeypadEnter), "could not press KeypadEnter on tab")
+		assert(focusWin.SelectedTab == tabOne, "KeypadEnter should select focused tab")
+		focusWin:_SetFocus(tabTwoItem)
+		assert(pressKey(Enum.KeyCode.Space), "could not press Space on tab")
+		assert(focusWin.SelectedTab == tabTwo, "Space should select focused tab")
+		focusWin:SelectTab(1)
+		focusWin:_BlurFocus()
+
+		-- Destroying the focused item clears focus and ring.
+		local tempSection = tabOne:Section({ Title = "Destroy Focus", Opened = true, Columns = 1 })
+		local tempButton = tempSection:Button({ Title = "Temp Button", Callback = function() end })
+		local tempItem = focusItemFor(tempButton.Instance)
+		assert(tempItem ~= nil, "temporary button should register for focus")
+		focusWin:_SetFocus(tempItem)
+		assert(focusWin._fStroke.Enabled == true and focusWin._fStroke.Parent == tempButton.Instance, "temporary button should receive focus ring")
+		tempButton:Destroy()
+		assert(focusWin._fCur == nil, "destroying focused item should clear focus")
+		assert(focusWin._fStroke.Enabled == false and focusWin._fStroke.Parent == focusWin.Root, "destroying focused item should reset ring to root")
+		tempSection:Destroy()
+
+		-- Open overlays/popovers blur and suspend keyboard focus.
+		local dropdownButton = findControlButton(focusDropdown, "DropdownButton")
+		assert(dropdownButton ~= nil, "focus dropdown button not found")
+		focusWin:_SetFocus(focusButtonItem)
+		assert(activateButton(dropdownButton), "could not open focus dropdown")
+		assert(focusWin.Overlay:IsOpen() == true, "focus dropdown popover should be open")
+		assert(focusWin._fCur == nil, "opening overlay should blur focus")
+		focusWin:_HandleFocusInput({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = Enum.KeyCode.Tab })
+		assert(focusWin._fCur == nil, "keyboard focus should be suspended while overlay is open")
+		focusWin.Overlay:Close()
+
+		local colorButton = findControlButton(focusColor, "ColorSwatch")
+		assert(colorButton ~= nil, "focus color swatch not found")
+		focusWin:_SetFocus(focusButtonItem)
+		assert(activateButton(colorButton), "could not open focus color picker")
+		assert(focusWin.Overlay:IsOpen() == true, "focus color picker popover should be open")
+		assert(focusWin._fCur == nil, "opening color picker should blur focus")
+		focusWin.Overlay:Close()
+
+		-- Dialog blocks focus behind its scrim; Escape still closes it.
+		focusWin:_SetFocus(focusButtonItem)
+		local focusDialog = Frequency:Dialog({
+			Title = "Focus Dialog",
+			Content = "Blocking keyboard focus",
+			Buttons = { { Title = "OK", Variant = "Accent" } },
+		})
+		assert(focusDialog.Instance.Parent ~= nil, "focus dialog should be visible")
+		focusWin:_HandleFocusInput({ UserInputType = Enum.UserInputType.Keyboard, KeyCode = Enum.KeyCode.Tab })
+		assert(focusWin._fCur == nil, "dialog should block keyboard focus behind it")
+		focusDialog:Close()
+		local escapeDialog = Frequency:Dialog({
+			Title = "Escape Focus Dialog",
+			Content = "Escape closes dialog",
+			Buttons = { { Title = "OK" } },
+		})
+		assert(escapeDialog.Instance.Parent ~= nil, "escape dialog should be visible")
+		assert(pressKey(Enum.KeyCode.Escape), "could not press Escape on focus dialog")
+		assert(escapeDialog.Instance.Parent == nil, "Escape should still close Dialog")
+
+		-- TextBox focus isolates keyboard; Escape still clears Search.
+		local searchBox = focusWin.Sidebar and focusWin.Sidebar.SearchBox
+		if searchBox ~= nil then
+			local captured = pcall(function()
+				searchBox:CaptureFocus()
+			end)
+			task.wait(0.05)
+			assert(captured and userInputService:GetFocusedTextBox() == searchBox, "SearchBox should accept focus for textbox guard test")
+			focusWin:_SetFocus(focusButtonItem)
+			assert(pressKey(Enum.KeyCode.Tab), "could not press Tab while textbox focused")
+			assert(focusWin._fCur == nil, "focused TextBox should isolate keyboard focus")
+			searchBox:ReleaseFocus()
+			task.wait(0.05)
+			searchBox.Text = "zzz"
+			searchBox:CaptureFocus()
+			task.wait(0.05)
+			if userInputService:GetFocusedTextBox() == searchBox then
+				assert(pressKey(Enum.KeyCode.Escape), "could not press Escape while SearchBox focused")
+				assert(searchBox.Text == "", "Escape should still clear SearchBox")
+			end
+			searchBox:ReleaseFocus()
+			task.wait(0.05)
+		end
+
+		-- KeyCapture active suppresses focus navigation and activation.
+		local keybindButton = findControlButton(focusKeybind, "Keybind")
+		assert(keybindButton ~= nil, "focus keybind button not found")
+		for _, key in ipairs({ Enum.KeyCode.Tab, Enum.KeyCode.Return, Enum.KeyCode.Space }) do
+			focusWin:_SetFocus(focusButtonItem)
+			local before = buttonHits
+			if not focusWin.CapturingKey then
+				assert(activateButton(keybindButton), "could not start keybind capture for focus guard")
+			end
+			assert(focusWin.CapturingKey == true, "keybind capture should be active")
+			assert(pressKey(key), "could not press key during keybind capture")
+			assert(focusWin._fCur == focusButtonItem, "KeyCapture should suppress focus navigation")
+			assert(buttonHits == before, "KeyCapture should suppress keyboard activation")
+			if focusWin.CapturingKey then
+				assert(pressKey(Enum.KeyCode.Escape), "could not cancel keybind capture")
+				assert(focusWin.CapturingKey == false, "Escape should cancel keybind capture")
+			end
+		end
+
+		-- ToggleKey has precedence over focus activation.
+		focusWin:_SetFocus(focusButtonItem)
+		local beforeToggleKey = buttonHits
+		focusWin:SetToggleKey(Enum.KeyCode.Return)
+		assert(pressKey(Enum.KeyCode.Return), "could not press ToggleKey Return")
+		assert(focusWin:IsOpen() == false, "ToggleKey should close window instead of activating focused item")
+		assert(focusWin._fCur == nil, "closing window should blur focus")
+		assert(buttonHits == beforeToggleKey, "ToggleKey should preempt keyboard activation")
+		focusWin:Open()
+		focusWin:SetToggleKey(false)
+
+		focusWin:Destroy()
+		assert(#Frequency.windows == 0, "focus test window should be destroyed")
+	end
 	-- Public entry points also accept dot syntax (Frequency is a module table).
 	Frequency.RegisterIcons({ smoke_dot_icon = "rbxassetid://98755624629571" })
 	local dotToast = Frequency.Notify({ Title = "Dot", Duration = 0 })

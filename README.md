@@ -218,6 +218,8 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Mode smoke
 
 `build/` é ignorado pelo git; `dist/` é versionado. Os módulos de núcleo puro (`Signal`, `Util`, `JSON`, `Store`, `State`, `Config`, `Theme`, `Icons`) não tocam globais do Roblox no carregamento, por isso os testes unitários rodam em Luau puro com o shim de `Color3`/`typeof`/`warn`. Os bundles gerados por `-Mode demo` e `-Mode smoke` são executados no cliente Roblox (executor).
 
+O build aplica um gate de tamanho em toda geração do bundle `FrequencyUI` (usado em `dist`, `demo` e `smoke`): se o resultado ultrapassar **156.000 bytes**, o script falha com exit code diferente de zero e informa o tamanho gerado, o limite de 156.000 bytes, o excesso e a margem em bytes. O limite é fixo e não possui bypass.
+
 ## Estrutura de pastas
 
 ```text
@@ -266,3 +268,5 @@ dist/FrequencyUI.lua             bundle único gerado (commitado)
 ## Licença
 
 MIT © 2026 Frequency UI contributors. Veja [`LICENSE`](LICENSE).
+
+Avisos completos de licenças de terceiros: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

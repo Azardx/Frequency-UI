@@ -164,12 +164,15 @@ function Tab.new(window, config)
 		button.BackgroundTransparency = 1
 	end))
 
-	table.insert(connections, button.Activated:Connect(function()
+	local function activate()
 		if destroyed then
 			return
 		end
 		window:SelectTab(handle)
-	end))
+	end
+
+	table.insert(connections, button.Activated:Connect(activate))
+	local focusItem = window:_AddFocus(button, activate)
 
 	function handle:Select()
 		if destroyed then
@@ -203,6 +206,7 @@ function Tab.new(window, config)
 			connections[index]:Disconnect()
 		end
 		table.clear(connections)
+		window:_RemoveFocus(focusItem)
 
 		local windowRef = handle.Window
 		if windowRef ~= nil then

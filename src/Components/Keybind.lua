@@ -5,12 +5,13 @@ local State = require("Core.State")
 local Util = require("Core.Util")
 local New = require("Core.New")
 local Layer = require("Overlays.Layer")
+local KeyCapture = require("Core.KeyCapture")
 
 local Keybind = {}
 
 local CONTROL_WIDTH = 110
 
-function Keybind(ctx, config)
+function Keybind(ctx, config, section)
 	config = config or {}
 	local theme = ctx.Theme
 	local window = ctx.Window
@@ -51,7 +52,7 @@ function Keybind(ctx, config)
 
 	local destroyed = false
 	local capturing = false
-	local capturePushed = false
+	local captureRecord = nil
 	local captureConnection = nil
 	local connections = {}
 
@@ -78,22 +79,22 @@ function Keybind(ctx, config)
 		end
 	end
 
-	local function stopCapture()
-		if not capturing then
-			return
-		end
+	local function clearLocalCapture()
 		capturing = false
 		if captureConnection ~= nil then
 			captureConnection:Disconnect()
 			captureConnection = nil
 		end
-		if capturePushed then
-			capturePushed = false
-			Layer.popKeyCapture()
+	end
+
+	local function stopCapture()
+		if not capturing then
+			return
 		end
-		if window ~= nil then
-			window.CapturingKey = false
-		end
+		clearLocalCapture()
+		local record = captureRecord
+		captureRecord = nil
+		KeyCapture.finish(record)
 		refresh()
 	end
 
@@ -101,15 +102,8 @@ function Keybind(ctx, config)
 		if destroyed or capturing then
 			return
 		end
-		if window ~= nil and window.CapturingKey then
-			return
-		end
 		capturing = true
-		if window ~= nil then
-			window.CapturingKey = true
-		end
-		Layer.pushKeyCapture()
-		capturePushed = true
+		captureRecord = KeyCapture.start(window, section, stopCapture)
 		refresh()
 		local userInputService = game:GetService("UserInputService")
 		captureConnection = userInputService.InputBegan:Connect(function(input)
@@ -120,9 +114,9 @@ function Keybind(ctx, config)
 				return
 			end
 			local keyCode = input.KeyCode
+			Layer.consumeEscape(input)
 			if keyCode == Enum.KeyCode.Escape then
 				stopCapture()
-				Layer.consumeEscape(input)
 			elseif keyCode == Enum.KeyCode.Backspace or keyCode == Enum.KeyCode.Delete then
 				stopCapture()
 				commit(nil)

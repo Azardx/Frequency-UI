@@ -10,6 +10,7 @@ $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $RequirePattern = [regex]'require\("([\w\.]+)"\)'
+$DistSizeLimit = 156000
 
 function Get-FullPath([string]$RelativePath) {
 	return [System.IO.Path]::Combine($Root, $RelativePath.Replace("/", "\"))
@@ -227,8 +228,15 @@ function Get-ModuleSources {
 
 $AliasAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 $DistRequirePattern = [regex]'__require\("([\w\.]+)"\)'
-$DistReservedPattern = [regex]'\b(_r|_m|_c|_l|_[A-Z])\b'
+$DistReservedPattern = [regex]'\b(_r|_m|_c|_l|_[A-Za-z0-9])\b'
 $DistAliases = [ordered]@{
+	"Enum.SortOrder.LayoutOrder" = "_a"
+	"Enum.FontWeight.Regular" = "_d"
+	"Enum.TextYAlignment.Center" = "_e"
+	"Enum.TextXAlignment.Left" = "_f"
+	"Enum.FillDirection.Vertical" = "_i"
+	"Enum.TextTruncate.AtEnd" = "_j"
+	"Enum.FontWeight.Medium" = "_y"
 	"UDim2.new" = "_A"
 	"UDim2.fromOffset" = "_B"
 	"UDim2.fromScale" = "_C"
@@ -254,6 +262,32 @@ $DistAliases = [ordered]@{
 	"math.max" = "_W"
 	"math.min" = "_X"
 	"math.huge" = "_Y"
+	"UDim.new" = "_0"
+	"Enum.UserInputType.MouseButton1" = "_1"
+	"Enum.UserInputType.Touch" = "_2"
+	"ColorSequenceKeypoint.new" = "_3"
+	"tostring" = "_4"
+	"pcall" = "_5"
+	"string.byte" = "_6"
+	"string.sub" = "_7"
+	"setmetatable" = "_8"
+	"Enum.ScaleType.Fit" = "_9"
+	"Enum.UserInputType.MouseMovement" = "_Z"
+	"Enum.KeyCode" = "_b"
+	"NumberSequenceKeypoint.new" = "_g"
+	"string.format" = "_h"
+	"pairs" = "_k"
+	"typeof" = "_n"
+	"Enum.ScrollingDirection.Y" = "_o"
+	"workspace.CurrentCamera" = "_p"
+	"string.char" = "_q"
+	"TweenInfo.new" = "_s"
+	"Enum.ScreenInsets.CoreUISafeInsets" = "_t"
+	"Enum.UserInputType" = "_u"
+	"ColorSequence.new" = "_v"
+	"tonumber" = "_w"
+	"game" = "_x"
+	"Enum.ZIndexBehavior.Sibling" = "_z"
 }
 
 function Get-DistAliasLine {
@@ -313,7 +347,7 @@ function Get-DistPrelude {
 		"`t`terror(`"module not found: `" .. n, 2)",
 		"`tend",
 		"`t_l[n] = true",
-		"`tlocal ok, r = pcall(f, _r)",
+		"`tlocal ok, r = _5(f, _r)",
 		"`tif not ok then",
 		"`t`t_l[n] = nil",
 		"`t`terror(r, 2)",
@@ -359,18 +393,29 @@ function Get-DistModuleSources($AliasMap) {
 	return $sb.ToString()
 }
 
+function Assert-DistSize([string]$Output) {
+	$size = $Utf8NoBom.GetByteCount($Output)
+	if ($size -gt $DistSizeLimit) {
+		$excess = $size - $DistSizeLimit
+		[Console]::Error.WriteLine("Size gate failed: dist/FrequencyUI.lua bundle generated $size bytes, limit 156000 bytes (156.000), excess $excess bytes (margin -$excess bytes).")
+		exit 1
+	}
+}
+
 function Get-DistBody {
 	$Modules.Clear()
 	Add-Module "Init"
 	foreach ($key in $Modules.Keys) {
 		if ($DistReservedPattern.IsMatch($Modules[$key])) {
-			throw "Reserved dist bundle identifier (_r/_m/_c/_l/_A.._Z) occurs in module '$key'"
+			throw "Reserved dist bundle identifier (_r/_m/_c/_l/_A.._Z/_0.._9) occurs in module '$key'"
 		}
 	}
 	$aliasMap = Get-ModuleAliasMap
 	$initAlias = $aliasMap["Init"]
 	$bundle = (Get-DistPrelude) + (Get-DistModuleSources $aliasMap) + "`nreturn _r(`"$initAlias`")`n"
-	return (ConvertTo-MinifiedLuau $bundle)
+	$output = ConvertTo-MinifiedLuau $bundle
+	Assert-DistSize $output
+	return $output
 }
 
 function Get-TestFiles {

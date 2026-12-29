@@ -5,6 +5,7 @@ local Util = require("Core.Util")
 local Theme = require("Core.Theme")
 local Store = require("Core.Store")
 local Config = require("Core.Config")
+local KeyCapture = require("Core.KeyCapture")
 local Motion = require("Core.Motion")
 local New = require("Core.New")
 local Host = require("Core.Host")
@@ -13,6 +14,7 @@ local OpenButton = require("UI.OpenButton")
 local Overlay = require("UI.Overlay")
 local Sidebar = require("UI.Sidebar")
 local Tab = require("UI.Tab")
+local Layer = require("Overlays.Layer")
 
 local Window = {}
 Window.__index = Window
@@ -20,6 +22,22 @@ Window.__index = Window
 local PERSIST_DELAY = 0.4
 local VIEWPORT_MARGIN = 32
 local EDGE_MARGIN = 8
+
+local activeWindow = nil
+
+local function isFocusable(item, root)
+	local node = item.v
+	while node ~= nil do
+		if node.Visible == false then
+			return false
+		end
+		if node == root then
+			return true
+		end
+		node = node.Parent
+	end
+	return false
+end
 
 local function getEnvironment()
 	local ok, env = pcall(function()
@@ -403,6 +421,13 @@ function Window.new(config)
 	}, panelChildren)
 	panel.Parent = root
 
+	local focusStroke = New("UIStroke", {
+		Thickness = 2,
+		Color = theme.FocusRing,
+		Enabled = false,
+		Parent = root,
+	})
+
 	local window = setmetatable({
 		Instance = screenGui,
 		Root = root,
@@ -439,6 +464,8 @@ function Window.new(config)
 		_cameraConn = nil,
 		_cameraSignalConn = nil,
 		_closeButton = closeButton,
+		_fStroke = focusStroke,
+		_fItems = {},
 		_uis = nil,
 		_onOpen = Signal.new(),
 		_onClose = Signal.new(),
@@ -493,17 +520,15 @@ function Window.new(config)
 		if gameProcessed then
 			return
 		end
-		if window._destroyed or window.CapturingKey then
+		if window._destroyed or KeyCapture.isSuppressed(input) then
 			return
 		end
 		local currentKey = window.ToggleKey
-		if currentKey == false or currentKey == nil then
-			return
+		if currentKey ~= false and currentKey ~= nil and input.KeyCode == currentKey then
+			window:Toggle()
+		elseif activeWindow == window then
+			window:_HandleFocusInput(input)
 		end
-		if input.KeyCode ~= currentKey then
-			return
-		end
-		window:Toggle()
 	end))
 
 	window:_BindCamera()
@@ -745,6 +770,7 @@ function Window:Open()
 		return
 	end
 	self._open = true
+	activeWindow = self
 	self._closeToken = self._closeToken + 1
 	self:_ApplyFit(false)
 
@@ -788,8 +814,13 @@ function Window:Close()
 		return
 	end
 	self._open = false
+	if activeWindow == self then
+		activeWindow = nil
+	end
+	self:_BlurFocus()
 	self._closeToken = self._closeToken + 1
 	self:_EndDrag()
+	KeyCapture.cancelScope(1, self)
 	self.Overlay:Close()
 	if self._destroyed or self._open then
 		return
@@ -903,6 +934,7 @@ function Window:SelectTab(target)
 		or tab.Scroller == nil or tab.Scroller.Parent == nil then
 		return nil
 	end
+	KeyCapture.cancelScope(1, self)
 
 	local previous = self.SelectedTab
 	if previous ~= nil and previous.Scroller ~= nil then
@@ -914,6 +946,7 @@ function Window:SelectTab(target)
 		self.Sidebar:SetActive(tab)
 	end
 	self.SelectedTab = tab
+	self:_ValidateFocus()
 	return tab
 end
 
@@ -1014,6 +1047,105 @@ function Window:OnDestroy(fn)
 	return self._onDestroy:Connect(fn)
 end
 
+function Window:_AddFocus(visual, activate)
+	local item = { v = visual, a = activate }
+	local items = self._fItems
+	items[#items + 1] = item
+	return item
+end
+
+function Window:_RemoveFocus(item)
+	if item == nil then
+		return
+	end
+	local items = self._fItems
+	local index = table.find(items, item)
+	if index ~= nil then
+		table.remove(items, index)
+	end
+	if self._fCur == item then
+		self:_BlurFocus()
+	end
+end
+
+function Window:_SetFocus(item)
+	self._fCur = item
+	local stroke = self._fStroke
+	if stroke ~= nil and item ~= nil then
+		stroke.Parent = item.v
+		stroke.Enabled = true
+	end
+end
+
+function Window:_BlurFocus()
+	local current = self._fCur
+	if current == nil then
+		return
+	end
+	self._fCur = nil
+	local stroke = self._fStroke
+	if stroke ~= nil then
+		stroke.Enabled = false
+		stroke.Parent = self.Root
+	end
+end
+
+function Window:_ValidateFocus()
+	local current = self._fCur
+	if current ~= nil and not isFocusable(current, self.Root) then
+		self:_BlurFocus()
+	end
+end
+
+function Window:_MoveFocus(direction)
+	local available = {}
+	local items = self._fItems
+	for index = 1, #items do
+		local item = items[index]
+		if isFocusable(item, self.Root) then
+			available[#available + 1] = item
+		end
+	end
+	local count = #available
+	if count == 0 then
+		self:_BlurFocus()
+		return
+	end
+	local position = table.find(available, self._fCur)
+	local target
+	if position == nil then
+		target = direction > 0 and 1 or count
+	else
+		target = (position - 1 + direction) % count + 1
+	end
+	self:_SetFocus(available[target])
+end
+
+function Window:_ActivateFocus()
+	local item = self._fCur
+	if item ~= nil and isFocusable(item, self.Root) then
+		item.a()
+	end
+end
+
+function Window:_HandleFocusInput(input)
+	local uis = self._uis
+	if uis == nil then
+		return
+	end
+	if uis:GetFocusedTextBox() ~= nil or Layer.hasDialog() or (self.Overlay ~= nil and self.Overlay:IsOpen()) then
+		self:_BlurFocus()
+		return
+	end
+	local key = input.KeyCode
+	if key == Enum.KeyCode.Tab then
+		local reverse = uis:IsKeyDown(Enum.KeyCode.LeftShift) or uis:IsKeyDown(Enum.KeyCode.RightShift)
+		self:_MoveFocus(reverse and -1 or 1)
+	elseif key == Enum.KeyCode.Return or key == Enum.KeyCode.KeypadEnter or key == Enum.KeyCode.Space then
+		self:_ActivateFocus()
+	end
+end
+
 function Window:_AddSearchEntry(entry)
 	if entry == nil then
 		return
@@ -1035,9 +1167,14 @@ function Window:Destroy()
 	end
 	self._destroyed = true
 	self._open = false
+	if activeWindow == self then
+		activeWindow = nil
+	end
+	self:_BlurFocus()
 	self._closeToken = self._closeToken + 1
 	self:_CancelTween()
 	self:_EndDrag()
+	KeyCapture.cancelScope(1, self)
 
 	if self.Overlay ~= nil then
 		Util.safeCall(self.Overlay.Destroy, self.Overlay)

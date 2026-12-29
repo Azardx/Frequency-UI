@@ -179,9 +179,28 @@ function Util.trim(s)
 	return (string.match(s, "^%s*(.-)%s*$"))
 end
 
+local function linearChannel(channel)
+	if channel <= 0.04045 then
+		return channel / 12.92
+	end
+	return ((channel + 0.055) / 1.055) ^ 2.4
+end
+
+local function luminance(r, g, b)
+	return 0.2126 * linearChannel(r) + 0.7152 * linearChannel(g) + 0.0722 * linearChannel(b)
+end
+
+local function contrastRatio(first, second)
+	local lighter = math.max(first, second)
+	local darker = math.min(first, second)
+	return (lighter + 0.05) / (darker + 0.05)
+end
+
+local DARK_LUMINANCE = luminance(11 / 255, 12 / 255, 14 / 255)
+
 function Util.contrastColor(color)
-	local luminance = 0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B
-	if luminance > 0.5 then
+	local value = luminance(color.R, color.G, color.B)
+	if contrastRatio(value, DARK_LUMINANCE) >= contrastRatio(1, value) then
 		return Color3.fromRGB(11, 12, 14)
 	end
 	return Color3.new(1, 1, 1)

@@ -1,5 +1,6 @@
 -- Global overlay layer: one ScreenGui shared by toasts and dialogs, plus the
 -- dialog stack that drives the Escape key listener.
+local KeyCapture = require("Core.KeyCapture")
 local New = require("Core.New")
 local Host = require("Core.Host")
 local Util = require("Core.Util")
@@ -10,8 +11,6 @@ local cached = nil
 local stack = {}
 local connection = nil
 local destroyListeners = {}
-local keyCaptureDepth = 0
-local consumedEscape = setmetatable({}, { __mode = "k" })
 
 local function isAlive(instance)
 	if instance == nil then
@@ -34,11 +33,7 @@ local function onInputBegan(input, _gameProcessed)
 	if input == nil or input.KeyCode ~= Enum.KeyCode.Escape then
 		return
 	end
-	if consumedEscape[input] then
-		consumedEscape[input] = nil
-		return
-	end
-	if keyCaptureDepth > 0 then
+	if KeyCapture.isSuppressed(input) then
 		return
 	end
 	local ok, userInputService = pcall(function()
@@ -130,7 +125,6 @@ function Layer.destroy()
 			gui:Destroy()
 		end)
 	end
-	table.clear(consumedEscape)
 	local listeners = destroyListeners
 	destroyListeners = {}
 	for index = 1, #listeners do
@@ -140,11 +134,15 @@ end
 
 function Layer.consumeEscape(input)
 	if input ~= nil then
-		consumedEscape[input] = true
+		KeyCapture.consumeInput(input)
 		task.defer(function()
-			consumedEscape[input] = nil
+			KeyCapture.releaseInput(input)
 		end)
 	end
+end
+
+function Layer.hasDialog()
+	return #stack > 0
 end
 
 function Layer.pushDialog(dialog)
@@ -170,16 +168,6 @@ function Layer.popDialog(dialog)
 	end
 	if #stack == 0 then
 		dropListener()
-	end
-end
-
-function Layer.pushKeyCapture()
-	keyCaptureDepth = keyCaptureDepth + 1
-end
-
-function Layer.popKeyCapture()
-	if keyCaptureDepth > 0 then
-		keyCaptureDepth = keyCaptureDepth - 1
 	end
 end
 

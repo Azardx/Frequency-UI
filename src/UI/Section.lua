@@ -3,6 +3,7 @@
 local Components = require("Components.Init")
 local New = require("Core.New")
 local Icons = require("Core.Icons")
+local KeyCapture = require("Core.KeyCapture")
 local Util = require("Core.Util")
 
 local Section = {}
@@ -156,13 +157,15 @@ function Section.new(ctx, tab, config)
 		_destroyed = false,
 	}, Section)
 
-	local connection = header.Activated:Connect(function()
+	local function activate()
 		if handle._destroyed then
 			return
 		end
 		handle:SetOpen(not handle.Open)
-	end)
+	end
+	local connection = header.Activated:Connect(activate)
 	handle._connection = connection
+	local focusItem = ctx.Window:_AddFocus(header, activate)
 
 	return handle
 end
@@ -180,7 +183,11 @@ function Section:SetOpen(open)
 		self.Chevron.Image = Icons.resolve(nextOpen and "chevron-down" or "chevron-right") or ""
 	end
 	if not nextOpen then
+		KeyCapture.cancelScope(2, self)
 		local window = self.Window
+		if window ~= nil then
+			window:_ValidateFocus()
+		end
 		if window ~= nil and window.Overlay ~= nil then
 			Util.safeCall(window.Overlay.Close, window.Overlay)
 		end
@@ -212,7 +219,7 @@ function Section:_Add(name, config)
 		effective.Desc = nil
 	end
 
-	local ok, handle = pcall(factory, self._ctx, effective)
+	local ok, handle = pcall(factory, self._ctx, effective, self)
 	if not ok then
 		warn("[Frequency] section element '" .. tostring(name) .. "' failed: " .. tostring(handle))
 		return nil
@@ -270,6 +277,7 @@ function Section:Destroy()
 		return
 	end
 	self._destroyed = true
+	KeyCapture.cancelScope(2, self)
 
 	if self._connection ~= nil then
 		self._connection:Disconnect()
@@ -277,6 +285,9 @@ function Section:Destroy()
 	end
 
 	local window = self.Window
+	if window ~= nil then
+		window:_RemoveFocus(focusItem)
+	end
 	local entries = self.Entries
 	if window ~= nil and type(window._RemoveSearchEntry) == "function" then
 		for index = #entries, 1, -1 do

@@ -474,7 +474,7 @@ local ColorPicker = function(ctx, config)
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextYAlignment = Enum.TextYAlignment.Center,
 			PlaceholderText = "",
-			PlaceholderColor3 = theme.TextSecondary,
+			PlaceholderColor3 = theme.TextPlaceholder,
 		}, {
 			New("UICorner", {
 				CornerRadius = UDim.new(0, theme.RadiusSmall),

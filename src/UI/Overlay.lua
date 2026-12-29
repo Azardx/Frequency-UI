@@ -129,6 +129,10 @@ function Overlay:Open(opts)
 		return nil
 	end
 
+	if self._window ~= nil then
+		self._window:_BlurFocus()
+	end
+
 	local record = {
 		anchor = anchor,
 		content = content,
