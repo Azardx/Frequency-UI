@@ -13,14 +13,23 @@ function Store.new()
 end
 
 function Store:Get(flag)
+	if flag == nil then
+		return nil
+	end
 	return self._flags[flag]
 end
 
 function Store:Has(flag)
+	if flag == nil then
+		return false
+	end
 	return self._flags[flag] ~= nil
 end
 
 function Store:Set(flag, value)
+	if flag == nil then
+		return false
+	end
 	local flags = self._flags
 	local current = flags[flag]
 	if Util.deepEqual(current, value) then
@@ -49,6 +58,12 @@ function Store:Load(snapshot)
 end
 
 function Store:OnFlag(flag, fn)
+	if flag == nil then
+		return {
+			Connected = false,
+			Disconnect = function() end,
+		}
+	end
 	local signal = self._flagSignals[flag]
 	if signal == nil then
 		signal = Signal.new()

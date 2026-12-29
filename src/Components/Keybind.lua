@@ -154,6 +154,12 @@ function Keybind(ctx, config)
 	end
 
 	handle.OnChanged = function(fn)
+		if destroyed then
+			return {
+				Connected = false,
+				Disconnect = function() end,
+			}
+		end
 		return state:OnChanged(fn)
 	end
 

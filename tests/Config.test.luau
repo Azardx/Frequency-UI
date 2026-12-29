@@ -82,6 +82,25 @@ Test.case("config catches fs errors and handles missing fs functions", function(
 	Test.falsy(weird:Persist())
 end)
 
+Test.case("config persist returns false on circular flags without writing", function()
+	local files = {}
+	local written = 0
+	local cfg = Config.new({
+		folder = "Cycle",
+		write = function(path, content)
+			written += 1
+			files[path] = content
+			return true
+		end,
+	})
+	local loop = {}
+	loop.self = loop
+	cfg:SetFlags({ data = loop })
+	Test.falsy(cfg:Persist())
+	Test.equal(written, 0)
+	Test.equal(files["Frequency/Cycle.json"], nil)
+end)
+
 Test.case("config copies snapshots, lists sorted names and roundtrips nested Color3", function()
 	local files = {}
 	local cfg = Config.new({ folder = "C", write = function(path, content)

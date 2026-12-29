@@ -59,6 +59,21 @@ Test.case("store treats deep-equal tables and Color3 as silent writes", function
 	Test.equal(hits, 3)
 end)
 
+Test.case("store rejects nil flags without throwing", function()
+	local s = Store.new()
+	local hits = 0
+	s:OnChanged(function() hits += 1 end)
+	Test.falsy(s:Set(nil, 1))
+	Test.equal(s:Get(nil), nil)
+	Test.falsy(s:Has(nil))
+	Test.equal(hits, 0)
+	local conn = s:OnFlag(nil, function() hits += 1 end)
+	Test.falsy(conn.Connected)
+	conn:Disconnect()
+	Test.truthy(s:Set("ok", 1))
+	Test.equal(hits, 1)
+end)
+
 Test.case("store destroy disconnects all listeners and stays silent", function()
 	local s = Store.new()
 	local hits = 0

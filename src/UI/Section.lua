@@ -238,6 +238,26 @@ function Section:_Add(name, config)
 			}
 			window:_AddSearchEntry(entry)
 			self.Entries[#self.Entries + 1] = entry
+			if type(handle.Destroy) == "function" then
+				local originalDestroy = handle.Destroy
+				local removed = false
+				handle.Destroy = function(selfArg, ...)
+					if not removed then
+						removed = true
+						if window ~= nil and type(window._RemoveSearchEntry) == "function" then
+							window:_RemoveSearchEntry(entry)
+						end
+						local position = table.find(self.Entries, entry)
+						if position ~= nil then
+							table.remove(self.Entries, position)
+						end
+					end
+					if originalDestroy == nil then
+						return
+					end
+					return originalDestroy(selfArg, ...)
+				end
+			end
 		end
 	end
 

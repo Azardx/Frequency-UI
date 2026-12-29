@@ -300,6 +300,7 @@ function Controller:Clear()
 	local searchBox = sidebar.SearchBox
 	if searchBox ~= nil and searchBox.Parent ~= nil and searchBox.Text ~= "" then
 		searchBox.Text = ""
+		return
 	end
 	self:Refresh()
 end
@@ -422,9 +423,14 @@ function Controller:_Activate(entry)
 	end
 	local searchBox = sidebar.SearchBox
 	if searchBox ~= nil and searchBox.Parent ~= nil then
-		searchBox.Text = ""
+		if searchBox.Text == "" then
+			self:Refresh()
+		else
+			searchBox.Text = ""
+		end
+	else
+		self:Refresh()
 	end
-	self:Refresh()
 
 	local tab = entry.Tab
 	if tab ~= nil and tab._destroyed ~= true and type(tab.Select) == "function" then

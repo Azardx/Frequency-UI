@@ -6,8 +6,10 @@ local Space = {}
 function Space(ctx, config)
 	config = config or {}
 	local size = config.Size
-	if type(size) ~= "number" then
+	if type(size) ~= "number" or size ~= size or size == math.huge or size == -math.huge then
 		size = 4
+	elseif size < 0 then
+		size = 0
 	end
 
 	local frame = New("Frame", {

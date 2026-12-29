@@ -66,7 +66,8 @@ function State:Destroy()
 		end
 		self._store = nil
 		self._flag = nil
-	else
+	end
+	if self._changed ~= nil then
 		self._changed:DisconnectAll()
 	end
 end

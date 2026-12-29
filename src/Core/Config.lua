@@ -170,11 +170,13 @@ function Config:Persist()
 	if self.path == nil or self._write == nil then
 		return false
 	end
-	local encodeOk, content = pcall(JSON.encode, {
-		version = 1,
-		flags = encodeValue(self._flags, {}),
-		configs = encodeValue(self._configs, {}),
-	})
+	local encodeOk, content = pcall(function()
+		return JSON.encode({
+			version = 1,
+			flags = encodeValue(self._flags, {}),
+			configs = encodeValue(self._configs, {}),
+		})
+	end)
 	if not encodeOk or type(content) ~= "string" then
 		return false
 	end

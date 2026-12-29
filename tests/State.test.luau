@@ -30,6 +30,19 @@ Test.case("state writes default, external changes propagate, destroy disconnects
 	Test.truthy(localSt:Set(2)); Test.equal(localSt:Get(), 2)
 end)
 
+Test.case("bound state destroy disconnects OnChanged listeners", function()
+	local store = Store.new()
+	local st = State.new(store, "f", 1)
+	local hits = 0
+	local conn = st:OnChanged(function() hits += 1 end)
+	Test.truthy(conn.Connected)
+	st:Destroy()
+	Test.falsy(conn.Connected)
+	Test.truthy(store:Set("f", 2))
+	Test.truthy(st:Set(3))
+	Test.equal(hits, 0)
+end)
+
 Test.case("bound state keeps stored false and ignores equal tables and Color3", function()
 	local store = Store.new()
 	store:Set("off", false)

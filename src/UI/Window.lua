@@ -410,6 +410,7 @@ function Window.new(config)
 		_open = false,
 		_destroyed = false,
 		_baseFit = 1,
+		_centerPending = true,
 		_closeToken = 0,
 		_tween = nil,
 		_tweenConn = nil,
@@ -592,6 +593,10 @@ function Window:_ApplyFit(center)
 		self.Root.Visible = false
 	end
 
+	if center ~= true and self._centerPending then
+		center = true
+	end
+
 	local vw, vh = self:_ViewportSize()
 	if vw == nil then
 		if center then
@@ -605,6 +610,7 @@ function Window:_ApplyFit(center)
 		local w, h = self:_BaseSize(vw, vh)
 		x = (vw - w * fit) / 2
 		y = (vh - h * fit) / 2
+		self._centerPending = false
 	else
 		local position = self.Root.Position
 		x = position.X.Offset
@@ -826,14 +832,19 @@ function Window:SelectTab(target)
 	if self.Overlay ~= nil then
 		self.Overlay:Close()
 	end
+	if self._destroyed then
+		return nil
+	end
+	if tab.Window ~= self or tab._destroyed == true
+		or tab.Scroller == nil or tab.Scroller.Parent == nil then
+		return nil
+	end
 
 	local previous = self.SelectedTab
 	if previous ~= nil and previous.Scroller ~= nil then
 		previous.Scroller.Visible = false
 	end
-	if tab.Scroller ~= nil then
-		tab.Scroller.Visible = true
-	end
+	tab.Scroller.Visible = true
 
 	if self.Sidebar ~= nil then
 		self.Sidebar:SetActive(tab)

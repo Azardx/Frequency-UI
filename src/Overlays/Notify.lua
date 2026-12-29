@@ -25,6 +25,27 @@ local container = nil
 local toasts = {}
 local orderCounter = 0
 
+local function clearAll()
+	for index = #toasts, 1, -1 do
+		local record = toasts[index]
+		if record ~= nil then
+			record.closed = true
+			toasts[index] = nil
+			local card = record.card
+			record.card = nil
+			if card ~= nil then
+				Util.safeCall(function()
+					card:Destroy()
+				end)
+			end
+		end
+	end
+	table.clear(toasts)
+	container = nil
+end
+
+Layer.addDestroyListener(clearAll)
+
 local function toText(value)
 	if type(value) == "string" then
 		return value

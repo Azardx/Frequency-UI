@@ -581,6 +581,7 @@ local Dropdown = function(ctx, config)
 				state:Set(first ~= nil and first.Value or nil)
 			end
 		end
+		updateLabel()
 	end
 
 	handle.OnChanged = function(fn)

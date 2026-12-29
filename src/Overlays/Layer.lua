@@ -9,6 +9,7 @@ local Layer = {}
 local cached = nil
 local stack = {}
 local connection = nil
+local destroyListeners = {}
 
 local function isAlive(instance)
 	if instance == nil then
@@ -89,6 +90,19 @@ function Layer.get()
 	return gui
 end
 
+function Layer.addDestroyListener(fn)
+	if type(fn) ~= "function" then
+		return function() end
+	end
+	destroyListeners[#destroyListeners + 1] = fn
+	return function()
+		local index = table.find(destroyListeners, fn)
+		if index ~= nil then
+			table.remove(destroyListeners, index)
+		end
+	end
+end
+
 function Layer.destroy()
 	dropListener()
 	local pending = stack
@@ -100,6 +114,10 @@ function Layer.destroy()
 		Util.safeCall(function()
 			gui:Destroy()
 		end)
+	end
+	local listeners = destroyListeners
+	for index = 1, #listeners do
+		Util.safeCall(listeners[index])
 	end
 end
 
