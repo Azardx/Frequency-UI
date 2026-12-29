@@ -281,8 +281,8 @@ function Controller:Refresh()
 	end
 
 	results.CanvasSize = UDim2.fromOffset(0, count * ROW_HEIGHT)
+	results.CanvasPosition = Vector2.new(0, 0)
 	if count == 0 then
-		results.CanvasPosition = Vector2.new(0, 0)
 		local label = self:_EnsureNoResults()
 		if label ~= nil then
 			label.Visible = true

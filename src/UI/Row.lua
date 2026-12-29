@@ -134,6 +134,9 @@ function Row.new(ctx, config)
 		Control = control,
 	}
 
+	row.Destroy = function()
+		root:Destroy()
+	end
 
 	return row
 end
