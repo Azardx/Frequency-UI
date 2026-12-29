@@ -64,7 +64,7 @@ function Button(ctx, config)
 		rowTween = ctx.Motion:Tween(row.Root, theme.MotionFast, {
 			BackgroundTransparency = p and not isAccent and theme.ControlPressedTransparency
 				or isAccent and 0
-				or h and theme.ControlHoverTransparency
+				or h == 1 and theme.ControlHoverTransparency
 				or theme.ControlTransparency,
 			BackgroundColor3 = isAccent and (p and theme.AccentPressed or theme.Accent) or nil,
 		})

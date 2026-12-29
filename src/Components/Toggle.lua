@@ -83,7 +83,7 @@ function Toggle(ctx, config)
 		end
 		ctx.Motion:Tween(row.Root, theme.MotionFast, {
 			BackgroundTransparency = p and theme.ControlPressedTransparency
-				or h and theme.ControlHoverTransparency
+				or h == 1 and theme.ControlHoverTransparency
 				or theme.ControlTransparency,
 		})
 	end
