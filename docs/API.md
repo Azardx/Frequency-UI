@@ -160,7 +160,7 @@ Registra ou sobrescreve ícones embutidos: `map` é uma tabela `{ [nome] = "rbxa
 | `Theme` | `"Carbon"` \| `"Snow"` | `"Carbon"` | Tema fixado na criação (não há troca em runtime). Nome desconhecido emite `warn` e usa `Carbon`. |
 | `Accent` | Color3? | `nil` | Sobrescreve a cor de acento do tema; `OnAccent` é recalculado por contraste. Valores que não sejam `Color3` são ignorados. |
 | `Size` | UDim2 | `UDim2.fromOffset(760, 520)` | Tamanho base do painel antes do auto-fit. |
-| `ToggleKey` | Enum.KeyCode \| `false` | `Enum.KeyCode.RightShift` | Tecla que abre/fecha a janela. `false` desliga. |
+| `ToggleKey` | Enum.KeyCode \| string \| `false` | `Enum.KeyCode.RightShift` | Tecla que abre/fecha a janela. Aceita `Enum.KeyCode` ou o nome da tecla (ex.: `"F"`, `"RightShift"`); nome desconhecido emite `warn` e desliga. `false` desliga. |
 | `OpenButton` | boolean \| table | `true` | `true`/`nil`: pill flutuante com `Title = config.Title`. `false`: sem botão. table: `{ Title = string?, OnlyMobile = boolean? }` (`OnlyMobile = true` só aparece com `UserInputService.TouchEnabled`). |
 | `Folder` | string? | `nil` | Nome do arquivo de persistência em `Frequency/<Folder>.json`. Com `nil` (ou string vazia) **nenhuma persistência é criada**: `SaveConfig`/`LoadConfig`/`DeleteConfig` retornam `false`, `ListConfigs` retorna `{}` e nenhum arquivo é escrito. |
 | `LowPower` | boolean | `false` | `true` desliga tweens e animações de hover (veja [LowPower](#lowpower)). |
@@ -193,7 +193,7 @@ Comportamento na criação:
 | `Config` | Config? | Instância de persistência quando `Folder` está definido; `nil` caso contrário. |
 | `Motion` | Motion | Wrapper de tween: `Tween(instance, duration, props, easingStyle?, easingDirection?)` → Tween ou `nil` (em `LowPower` atribui direto e retorna `nil`). |
 | `LowPower` | boolean | `config.LowPower == true`. |
-| `ToggleKey` | Enum.KeyCode \| `false` \| `nil` | Tecla de toggle atual. Prefira `SetToggleKey`. |
+| `ToggleKey` | Enum.KeyCode \| `false` \| `nil` | Tecla de toggle atual (strings são resolvidas para `Enum.KeyCode` na criação/definição). Prefira `SetToggleKey`. |
 | `Tabs` | array | Handles de `Tab` na ordem de criação. |
 | `SearchEntries` | array | Entradas de busca `{ Title, Desc, Tab, Section, Element }` dos elementos com `Title` string. |
 | `SelectedTab` | Tab? | Aba selecionada no momento. |
@@ -229,7 +229,7 @@ Estado atual de abertura.
 
 #### `window:SetToggleKey(keyCode)`
 
-Define a tecla de toggle (`Enum.KeyCode`) ou `false`/`nil` para desligar. A tecla é ouvida em `UserInputService.InputBegan` (ignorando `gameProcessed`) e alterna a janela via `Toggle()`; é ignorada enquanto `window.CapturingKey` for `true`.
+Define a tecla de toggle (`Enum.KeyCode` ou nome da tecla, ex.: `"F"`), ou `false`/`nil` para desligar; nome desconhecido emite `warn` e desliga. A tecla é ouvida em `UserInputService.InputBegan` (eventos com `gameProcessed == true` são ignorados) e alterna a janela via `Toggle()`; também é ignorada enquanto `window.CapturingKey` for `true`.
 
 #### `window:Destroy()`
 

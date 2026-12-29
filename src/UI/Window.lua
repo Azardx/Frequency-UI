@@ -68,6 +68,20 @@ local function defaultWrite(path, content)
 	return ok
 end
 
+local function resolveToggleKey(value)
+	if type(value) == "string" then
+		local ok, keyCode = pcall(function()
+			return Enum.KeyCode[value]
+		end)
+		if ok and keyCode ~= nil then
+			return keyCode
+		end
+		warn("[Frequency] unknown ToggleKey '" .. value .. "', disabling toggle key")
+		return false
+	end
+	return value
+end
+
 function Window.new(config)
 	if type(config) ~= "table" then
 		config = {}
@@ -87,6 +101,8 @@ function Window.new(config)
 	local toggleKey = config.ToggleKey
 	if toggleKey == nil then
 		toggleKey = Enum.KeyCode.RightShift
+	else
+		toggleKey = resolveToggleKey(toggleKey)
 	end
 	local lowPower = config.LowPower == true
 	local themeName = config.Theme
@@ -902,7 +918,7 @@ function Window:SelectTab(target)
 end
 
 function Window:SetToggleKey(keyCode)
-	self.ToggleKey = keyCode
+	self.ToggleKey = resolveToggleKey(keyCode)
 end
 
 function Window:GetFlag(name)

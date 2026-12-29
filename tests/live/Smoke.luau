@@ -703,6 +703,15 @@ local ok, result = xpcall(function()
 	dotWindow:Destroy()
 	assert(#Frequency.windows == 0, "dot-created window should untrack on Destroy")
 
+	-- ToggleKey accepts key names as well as Enum.KeyCode.
+	local keyWindow = Frequency:CreateWindow({ Title = "Key", ToggleKey = "F", OpenButton = false })
+	assert(keyWindow.ToggleKey == Enum.KeyCode.F, "string ToggleKey should resolve to Enum.KeyCode")
+	keyWindow:SetToggleKey("G")
+	assert(keyWindow.ToggleKey == Enum.KeyCode.G, "SetToggleKey should resolve string key names")
+	keyWindow:SetToggleKey(false)
+	assert(keyWindow.ToggleKey == false, "SetToggleKey(false) should disable the toggle key")
+	keyWindow:Destroy()
+
 	Frequency:Destroy()
 	assert(#Frequency.windows == 0, "Frequency:Destroy should leave windows empty")
 	assert(Frequency.theme == nil, "Frequency:Destroy should reset theme")
