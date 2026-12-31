@@ -301,8 +301,8 @@ function Window.new(config)
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			Image = iconId,
-			ImageColor3 = theme.TextPrimary,
-			ImageTransparency = theme.TextPrimaryTransparency,
+			ImageColor3 = theme.Accent,
+			ImageTransparency = 0,
 			ScaleType = Enum.ScaleType.Fit,
 			ZIndex = 2,
 		})
@@ -353,15 +353,29 @@ function Window.new(config)
 		Position = UDim2.new(1, -52, 0.5, 0),
 		Size = UDim2.new(0, 0, 0, 20),
 		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundTransparency = 1,
-		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Regular),
-		TextSize = theme.TextSmall,
-		TextColor3 = theme.TextSecondary,
-		TextTransparency = theme.TextSecondaryTransparency,
+		BackgroundColor3 = theme.ControlColor,
+		BackgroundTransparency = theme.ControlTransparency,
+		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Medium),
+		TextSize = 10,
+		TextColor3 = theme.Accent,
+		TextTransparency = 0,
 		Text = tostring(version),
-		TextXAlignment = Enum.TextXAlignment.Right,
+		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		ZIndex = 2,
+	}, {
+		New("UICorner", {
+			CornerRadius = UDim.new(0, theme.RadiusPill),
+		}),
+		New("UIPadding", {
+			PaddingLeft = UDim.new(0, 8),
+			PaddingRight = UDim.new(0, 8),
+		}),
+		New("UIStroke", {
+			Color = theme.ControlStrokeColor,
+			Transparency = theme.ControlStrokeTransparency,
+			Thickness = 1,
+		}),
 	})
 
 	local closeButton = New("TextButton", {
@@ -370,14 +384,14 @@ function Window.new(config)
 		Position = UDim2.new(1, -10, 0, 10),
 		AnchorPoint = Vector2.new(1, 0),
 		BackgroundColor3 = theme.ControlColor,
-		BackgroundTransparency = 1,
+		BackgroundTransparency = theme.ControlTransparency,
 		BorderSizePixel = 0,
 		Text = "",
 		AutoButtonColor = false,
 		ZIndex = 3,
 	}, {
 		New("UICorner", {
-			CornerRadius = UDim.new(0, theme.RadiusSmall),
+			CornerRadius = UDim.new(0, theme.RadiusPill),
 		}),
 		New("ImageLabel", {
 			Name = "Icon",
@@ -399,7 +413,7 @@ function Window.new(config)
 		Position = UDim2.new(0, 10, 0.5, 0),
 		AnchorPoint = Vector2.new(0, 0.5),
 		BackgroundColor3 = theme.Accent,
-		BackgroundTransparency = 0.92,
+		BackgroundTransparency = 0.82,
 		BorderSizePixel = 0,
 		ZIndex = 1,
 	}, {
@@ -408,7 +422,7 @@ function Window.new(config)
 		}),
 		New("UIStroke", {
 			Color = theme.Accent,
-			Transparency = 0.80,
+			Transparency = 0.62,
 			Thickness = 1,
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		}),
@@ -447,73 +461,6 @@ function Window.new(config)
 		ZIndex = 40,
 	})
 
-	-- Corner brackets sit 2 px outside the panel and scale with it.
-	local bracketSpecs = {
-		{
-			Name = "BracketTL",
-			AnchorPoint = Vector2.new(0, 0),
-			Position = UDim2.fromOffset(-2, -2),
-			BarAnchor = Vector2.new(0, 0),
-			BarPosition = UDim2.fromScale(0, 0),
-		},
-		{
-			Name = "BracketTR",
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, 2, 0, -2),
-			BarAnchor = Vector2.new(1, 0),
-			BarPosition = UDim2.fromScale(1, 0),
-		},
-		{
-			Name = "BracketBL",
-			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.new(0, -2, 1, 2),
-			BarAnchor = Vector2.new(0, 1),
-			BarPosition = UDim2.fromScale(0, 1),
-		},
-		{
-			Name = "BracketBR",
-			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, 2, 1, 2),
-			BarAnchor = Vector2.new(1, 1),
-			BarPosition = UDim2.fromScale(1, 1),
-		},
-	}
-	local sheen = New("Frame", {
-		Name = "Sheen",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = theme.GlowColor,
-		BackgroundTransparency = theme.GlowTransparency,
-		BorderSizePixel = 0,
-		ZIndex = 1,
-	}, {
-		New("UIGradient", {
-			Rotation = 90,
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0),
-				NumberSequenceKeypoint.new(0.48, 0.65),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-		}),
-	})
-
-	local topGlow = New("Frame", {
-		Name = "TopGlow",
-		Position = UDim2.new(0, theme.RadiusWindow, 0, 0),
-		Size = UDim2.new(1, -(theme.RadiusWindow * 2), 0, 2),
-		BackgroundColor3 = theme.Accent,
-		BackgroundTransparency = 0.35,
-		BorderSizePixel = 0,
-		ZIndex = 3,
-	}, {
-		New("UIGradient", {
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.5, 0),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-		}),
-	})
-
 	local titlebarDivider = New("Frame", {
 		Name = "TitlebarDivider",
 		Position = UDim2.new(0, 0, 0, titlebarHeight),
@@ -535,46 +482,11 @@ function Window.new(config)
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		}),
 		scale,
-		sheen,
-		topGlow,
 		titlebar,
 		titlebarDivider,
 		body,
 		overlayFrame,
 	}
-	for index = 1, #bracketSpecs do
-		local spec = bracketSpecs[index]
-		panelChildren[#panelChildren + 1] = New("Frame", {
-			Name = spec.Name,
-			Size = UDim2.fromOffset(14, 14),
-			AnchorPoint = spec.AnchorPoint,
-			Position = spec.Position,
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			ZIndex = 10,
-		}, {
-			New("Frame", {
-				Name = "Horizontal",
-				Size = UDim2.fromOffset(14, 2),
-				AnchorPoint = spec.BarAnchor,
-				Position = spec.BarPosition,
-				BackgroundColor3 = theme.TextPrimary,
-				BackgroundTransparency = 0.1,
-				BorderSizePixel = 0,
-				ZIndex = 10,
-			}),
-			New("Frame", {
-				Name = "Vertical",
-				Size = UDim2.fromOffset(2, 14),
-				AnchorPoint = spec.BarAnchor,
-				Position = spec.BarPosition,
-				BackgroundColor3 = theme.TextPrimary,
-				BackgroundTransparency = 0.1,
-				BorderSizePixel = 0,
-				ZIndex = 10,
-			}),
-		})
-	end
 
 	local panel = New("Frame", {
 		Name = "Panel",
@@ -670,10 +582,10 @@ function Window.new(config)
 	end
 
 	window:_Track(closeButton.MouseEnter:Connect(function()
-		closeButton.BackgroundTransparency = theme.ControlTransparency
+		closeButton.BackgroundTransparency = theme.ControlHoverTransparency
 	end))
 	window:_Track(closeButton.MouseLeave:Connect(function()
-		closeButton.BackgroundTransparency = 1
+		closeButton.BackgroundTransparency = theme.ControlTransparency
 	end))
 	window:_Track(closeButton.Activated:Connect(function()
 		window:Close()

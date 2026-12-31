@@ -9,11 +9,23 @@ local Util = require("Core.Util")
 local Section = {}
 Section.__index = Section
 
-local HEADER_HEIGHT = 28
-local CHEVRON_SIZE = 16
-local TITLE_X = 22
-local HEADER_GAP = 4
+local HEADER_HEIGHT = 38
+local CHEVRON_SIZE = 14
 local BODY_COLUMNS_TWO = 2
+
+local function refreshSeparators(body)
+	local last = nil
+	for _, child in ipairs(body:GetChildren()) do
+		local sep = child:FindFirstChild("Separator")
+		if sep ~= nil then
+			sep.Visible = true
+			last = sep
+		end
+	end
+	if last ~= nil then
+		last.Visible = false
+	end
+end
 
 local ELEMENT_NAMES = {
 	"Button",
@@ -45,10 +57,11 @@ function Section.new(ctx, tab, config)
 		columns = BODY_COLUMNS_TWO
 	end
 
+	local pad = theme.SectionPadding
 	local chevron = New("ImageLabel", {
 		Name = "Chevron",
-		Position = UDim2.new(0, 0, 0.5, 0),
-		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(1, -pad, 0.5, 0),
+		AnchorPoint = Vector2.new(1, 0.5),
 		Size = UDim2.fromOffset(CHEVRON_SIZE, CHEVRON_SIZE),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -60,18 +73,29 @@ function Section.new(ctx, tab, config)
 
 	local titleLabel = New("TextLabel", {
 		Name = "Title",
-		Position = UDim2.new(0, TITLE_X, 0, 0),
-		Size = UDim2.new(1, -TITLE_X, 1, 0),
+		Position = UDim2.new(0, pad, 0, 0),
+		Size = UDim2.new(1, -(pad * 2 + CHEVRON_SIZE + 6), 1, 0),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Bold),
-		TextSize = theme.TextHeading,
+		TextSize = theme.TextHeading + 1,
 		TextColor3 = theme.TextPrimary,
 		TextTransparency = theme.TextPrimaryTransparency,
 		Text = title,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+
+	local divider = New("Frame", {
+		Name = "Divider",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, pad, 1, 0),
+		Size = UDim2.new(1, -(pad * 2), 0, 1),
+		BackgroundColor3 = theme.DividerColor,
+		BackgroundTransparency = theme.DividerTransparency,
+		BorderSizePixel = 0,
+		Visible = open,
 	})
 
 	local header = New("TextButton", {
@@ -85,9 +109,12 @@ function Section.new(ctx, tab, config)
 	}, {
 		chevron,
 		titleLabel,
+		divider,
 	})
 
 	local bodyChildren = {}
+	local listLayout = nil
+	local bodyPad = nil
 	if columns == BODY_COLUMNS_TWO then
 		bodyChildren[1] = New("UIGridLayout", {
 			CellSize = UDim2.new(0.5, -3, 0, 44),
@@ -95,12 +122,23 @@ function Section.new(ctx, tab, config)
 			FillDirectionMaxCells = BODY_COLUMNS_TWO,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		})
+		bodyChildren[2] = New("UIPadding", {
+			PaddingLeft = UDim.new(0, 8),
+			PaddingRight = UDim.new(0, 8),
+			PaddingTop = UDim.new(0, 8),
+			PaddingBottom = UDim.new(0, 6),
+		})
 	else
-		bodyChildren[1] = New("UIListLayout", {
+		listLayout = New("UIListLayout", {
 			FillDirection = Enum.FillDirection.Vertical,
-			Padding = UDim.new(0, theme.ElementGap),
+			Padding = UDim.new(0, 0),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		})
+		bodyPad = New("UIPadding", {
+			PaddingBottom = UDim.new(0, 8),
+		})
+		bodyChildren[1] = listLayout
+		bodyChildren[2] = bodyPad
 	end
 
 	local body = New("Frame", {
@@ -130,15 +168,9 @@ function Section.new(ctx, tab, config)
 			Thickness = 1,
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		}),
-		New("UIPadding", {
-			PaddingLeft = UDim.new(0, theme.SectionPadding),
-			PaddingRight = UDim.new(0, theme.SectionPadding),
-			PaddingTop = UDim.new(0, theme.SectionPadding),
-			PaddingBottom = UDim.new(0, theme.SectionPadding),
-		}),
 		New("UIListLayout", {
 			FillDirection = Enum.FillDirection.Vertical,
-			Padding = UDim.new(0, HEADER_GAP),
+			Padding = UDim.new(0, 0),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 		header,
@@ -155,6 +187,7 @@ function Section.new(ctx, tab, config)
 		Header = header,
 		Chevron = chevron,
 		Label = titleLabel,
+		HeaderDivider = divider,
 		Body = body,
 		Entries = {},
 		_ctx = ctx,
@@ -184,6 +217,9 @@ function Section:SetOpen(open)
 	self.Open = nextOpen
 	if self.Body ~= nil then
 		self.Body.Visible = nextOpen
+	end
+	if self.HeaderDivider ~= nil then
+		self.HeaderDivider.Visible = nextOpen
 	end
 	if self.Chevron ~= nil then
 		self.Chevron.Image = Icons.resolve(nextOpen and "chevron-down" or "chevron-right") or ""
@@ -239,6 +275,11 @@ function Section:_Add(name, config)
 	self._nextOrder = self._nextOrder + 1
 	handle.Instance.LayoutOrder = self._nextOrder
 	self._elements[#self._elements + 1] = handle
+	refreshSeparators(self.Body)
+	if handle._pill and listLayout ~= nil and bodyPad ~= nil then
+		listLayout.Padding = UDim.new(0, self._ctx.Theme.ElementGap)
+		bodyPad.PaddingTop = UDim.new(0, 8)
+	end
 
 	if type(title) == "string" then
 		local window = self.Window

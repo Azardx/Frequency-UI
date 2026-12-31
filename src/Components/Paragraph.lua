@@ -9,10 +9,10 @@ function Paragraph(ctx, config)
 
 	local children = {
 		New("UIPadding", {
-			PaddingTop = UDim.new(0, 2),
-			PaddingBottom = UDim.new(0, 2),
-			PaddingLeft = UDim.new(0, 4),
-			PaddingRight = UDim.new(0, 4),
+			PaddingTop = UDim.new(0, 4),
+			PaddingBottom = UDim.new(0, 6),
+			PaddingLeft = UDim.new(0, theme.SectionPadding),
+			PaddingRight = UDim.new(0, theme.SectionPadding),
 		}),
 		New("UIListLayout", {
 			FillDirection = Enum.FillDirection.Vertical,

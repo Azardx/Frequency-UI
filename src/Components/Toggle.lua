@@ -100,10 +100,18 @@ function Toggle(ctx, config)
 		if destroyed or disabled then
 			return
 		end
-		ctx.Motion:Tween(row.Root, theme.MotionFast, {
-			BackgroundTransparency = p and theme.ControlPressedTransparency
+		local transparency
+		if row.Compact then
+			transparency = p and theme.ControlPressedTransparency
 				or h == 1 and theme.ControlHoverTransparency
-				or theme.ControlTransparency,
+				or theme.ControlTransparency
+		else
+			transparency = p and theme.RowPressedTransparency
+				or h == 1 and theme.RowHoverTransparency
+				or 1
+		end
+		ctx.Motion:Tween(row.Root, theme.MotionFast, {
+			BackgroundTransparency = transparency,
 		})
 	end
 

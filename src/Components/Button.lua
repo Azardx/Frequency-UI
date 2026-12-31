@@ -1,5 +1,5 @@
--- Button row: base Row with a full-size transparent TextButton overlay.
--- Variants: Default (surface hover), Accent (accent fill, OnAccent text, no hover), Danger (Error title, ErrorFill bar, surface hover).
+-- Button row: pill-styled Row with a full-size transparent TextButton overlay.
+-- Variants: Default (outlined pill), Accent (solid accent pill, OnAccent text), Danger (Error title and outline).
 local Row = require("UI.Row")
 local New = require("Core.New")
 local Util = require("Core.Util")
@@ -10,7 +10,8 @@ local function resolveStyle(theme, variant, row)
 	if variant == "Accent" then
 		row.Root.BackgroundColor3 = theme.Accent
 		row.Root.BackgroundTransparency = 0
-		row.Accent.BackgroundColor3 = theme.OnAccent
+		row.Stroke.Color = theme.Accent
+		row.Stroke.Transparency = 0
 		row.Title.TextColor3 = theme.OnAccent
 		row.Title.TextTransparency = 0
 		if row.Desc ~= nil then
@@ -19,8 +20,27 @@ local function resolveStyle(theme, variant, row)
 		end
 		return true
 	elseif variant == "Danger" then
+		row.Root.BackgroundColor3 = theme.ControlColor
+		row.Root.BackgroundTransparency = theme.ControlTransparency
+		row.Stroke.Color = theme.ErrorFill
+		row.Stroke.Transparency = 0.4
 		row.Title.TextColor3 = theme.Error
-		row.Accent.BackgroundColor3 = theme.ErrorFill
+		row.Title.TextTransparency = 0
+		if row.Desc ~= nil then
+			row.Desc.TextColor3 = theme.TextSecondary
+			row.Desc.TextTransparency = theme.TextSecondaryTransparency
+		end
+	else
+		row.Root.BackgroundColor3 = theme.ControlColor
+		row.Root.BackgroundTransparency = theme.ControlTransparency
+		row.Stroke.Color = theme.ControlStrokeColor
+		row.Stroke.Transparency = theme.ControlStrokeTransparency
+		row.Title.TextColor3 = theme.TextPrimary
+		row.Title.TextTransparency = 0
+		if row.Desc ~= nil then
+			row.Desc.TextColor3 = theme.TextSecondary
+			row.Desc.TextTransparency = theme.TextSecondaryTransparency
+		end
 	end
 	return false
 end
@@ -32,7 +52,17 @@ function Button(ctx, config)
 		Title = config.Title,
 		Desc = config.Desc,
 		ReserveWidth = 0,
+		_noSeparator = true,
 	})
+	row.Corner.CornerRadius = UDim.new(0, config.Desc ~= nil and theme.RadiusRow or theme.RadiusPill)
+	row.Title.TextXAlignment = Enum.TextXAlignment.Center
+	row.Title.Position = UDim2.new(0, 12, row.Title.Position.Y.Scale, row.Title.Position.Y.Offset)
+	row.Title.Size = UDim2.new(1, -24, row.Title.Size.Y.Scale, row.Title.Size.Y.Offset)
+	if row.Desc ~= nil then
+		row.Desc.TextXAlignment = Enum.TextXAlignment.Center
+		row.Desc.Position = UDim2.new(0, 12, 0, 29)
+		row.Desc.Size = UDim2.new(1, -24, 0, 16)
+	end
 
 	local isAccent = resolveStyle(theme, config.Variant, row)
 
@@ -63,8 +93,8 @@ function Button(ctx, config)
 			rowTween = nil
 		end
 		rowTween = ctx.Motion:Tween(row.Root, theme.MotionFast, {
-			BackgroundTransparency = p and not isAccent and theme.ControlPressedTransparency
-				or isAccent and 0
+			BackgroundTransparency = isAccent and 0
+				or p and theme.ControlPressedTransparency
 				or h == 1 and theme.ControlHoverTransparency
 				or theme.ControlTransparency,
 			BackgroundColor3 = isAccent and (p and theme.AccentPressed or theme.Accent) or nil,
@@ -132,15 +162,23 @@ function Button(ctx, config)
 		f()
 	end)
 
+	local function applyMuted()
+		row.Root.BackgroundColor3 = theme.ControlColor
+		row.Root.BackgroundTransparency = theme.DisabledControlTransparency
+		row.Stroke.Color = theme.ControlStrokeColor
+		row.Stroke.Transparency = theme.ControlStrokeTransparency
+	end
+
 	if disabled then
 		row.SetDisabled(true)
-		row.Accent.BackgroundTransparency = 1
+		applyMuted()
 		overlay.Active = false
 		ctx.Window:_DisableFocus(focusItem, true)
 	end
 
 	local handle = {
 		Instance = row.Root,
+		_pill = true,
 	}
 
 	handle.GetDisabled = function()
@@ -167,13 +205,12 @@ function Button(ctx, config)
 				rowTween = nil
 			end
 			row.SetDisabled(true)
-			row.Accent.BackgroundTransparency = 1
+			applyMuted()
 			overlay.Active = false
 			ctx.Window:_DisableFocus(focusItem, true)
 		else
 			row.SetDisabled(false)
 			resolveStyle(theme, config.Variant, row)
-			row.Accent.BackgroundTransparency = 0
 			overlay.Active = true
 			ctx.Window:_DisableFocus(focusItem, false)
 			f()

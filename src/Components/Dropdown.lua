@@ -523,7 +523,7 @@ local Dropdown = function(ctx, config)
 		Parent = row.Control,
 	}, {
 		New("UICorner", {
-			CornerRadius = UDim.new(0, theme.RadiusSmall),
+			CornerRadius = UDim.new(0, theme.RadiusPill),
 		}),
 		New("UIStroke", {
 			Color = theme.ControlStrokeColor,

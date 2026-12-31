@@ -292,6 +292,13 @@ $DistAliases = [ordered]@{
 	"tonumber" = "_w"
 	"game" = "_x"
 	"Enum.ZIndexBehavior.Sibling" = "_z"
+	'"Frame"' = "_FR"
+	'"UICorner"' = "_UC"
+	'"UIStroke"' = "_US"
+	'"TextLabel"' = "_TL"
+	'"TextButton"' = "_TB"
+	'"UIListLayout"' = "_UL"
+	'"UIPadding"' = "_UP"
 }
 
 function Get-DistAliasLine {

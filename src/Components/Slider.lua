@@ -131,17 +131,22 @@ function Slider(ctx, config)
 
 	local label = New("TextLabel", {
 		Name = "Value",
-		Position = UDim2.fromOffset(LABEL_X, 0),
-		Size = UDim2.fromOffset(LABEL_WIDTH, CONTROL_HEIGHT),
-		BackgroundTransparency = 1,
-		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Regular),
+		Position = UDim2.fromOffset(LABEL_X, 2),
+		Size = UDim2.fromOffset(LABEL_WIDTH, 24),
+		BackgroundColor3 = theme.ControlColor,
+		BackgroundTransparency = theme.ControlTransparency,
+		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Medium),
 		TextSize = theme.TextSmall,
 		TextColor3 = theme.TextSecondary,
 		TextTransparency = theme.TextSecondaryTransparency,
 		Text = "",
-		TextXAlignment = Enum.TextXAlignment.Right,
+		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, {
+		New("UICorner", {
+			CornerRadius = UDim.new(0, theme.RadiusPill),
+		}),
 	})
 
 	New("Frame", {
@@ -203,6 +208,7 @@ function Slider(ctx, config)
 			track.BackgroundTransparency = theme.DisabledControlTransparency
 			label.TextColor3 = theme.DisabledText
 			label.TextTransparency = theme.DisabledTextTransparency
+			label.BackgroundTransparency = theme.DisabledControlTransparency
 		else
 			fill.BackgroundColor3 = theme.Accent
 			fill.BackgroundTransparency = 0
@@ -212,6 +218,7 @@ function Slider(ctx, config)
 			track.BackgroundTransparency = theme.TrackTransparency
 			label.TextColor3 = theme.TextSecondary
 			label.TextTransparency = theme.TextSecondaryTransparency
+			label.BackgroundTransparency = theme.ControlTransparency
 		end
 	end
 

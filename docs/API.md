@@ -188,7 +188,7 @@ Comportamento na criação:
 | --- | --- | --- |
 | `Instance` | ScreenGui | `FrequencyUI` — raiz de tudo que pertence à janela (inclusive o OpenButton). |
 | `Root` | Frame | `Root` — container posicionado por offset; fica invisível enquanto a janela está fechada. |
-| `Panel` | Frame | `Panel` — vidro com canto arredondado, stroke, brackets, titlebar, body e overlay. |
+| `Panel` | Frame | `Panel` — vidro com canto arredondado, stroke, titlebar, body e overlay. |
 | `Scale` | UIScale | Escala de fit/animação aplicada ao painel. |
 | `Titlebar` | Frame | Barra de título (48 px): logo, título, versão, botão fechar e área de arrasto. |
 | `Body` | Frame | Região abaixo da titlebar (sidebar + área de conteúdo). |
@@ -371,7 +371,8 @@ local tab = window:Tab({ Title = "Home", Icon = "house" })
 
 | Campo | Tipo | Padrão | Descrição |
 | --- | --- | --- | --- |
-| `Title` | string | `""` | Texto do botão da aba (e metadado da busca). |
+| `Title` | string | `""` | Texto do botão da aba, título da página e metadado da busca. |
+| `Subtitle` | string? | `nil` | Subtítulo opcional exibido sob o título da página (`PageSubtitle`). |
 | `Icon` | string? | `nil` | Nome embutido, `rbxassetid://…` ou URL. Nome desconhecido → aba sem ícone (sem erro). |
 
 ### Campos do handle
@@ -380,17 +381,17 @@ local tab = window:Tab({ Title = "Home", Icon = "house" })
 | --- | --- | --- |
 | `Window` | Window | Janela dona. |
 | `Title` | string | Título da aba. |
+| `Subtitle` | string? | Subtítulo opcional da página. |
+| `PageHeader` | Frame | Cabeçalho da página com `PageTitle` (e `PageSubtitle` quando houver `Subtitle`). |
 | `Icon` | string? | Valor original de `Icon`. |
 | `IconId` | string? | ID resolvido do ícone (ou `nil`). |
 | `Index` | number | Posição na lista de abas (1-based; recalculada ao destruir abas). |
 | `LayoutOrder` | number | Ordem de layout do botão. |
-| `Button` | TextButton | Botão na sidebar (40 px de altura): vidro `Accent` + trilho + espectro quando ativo, linha limpa com hover quando inativo. Participa do foco por teclado (PC); `tab:Destroy()` remove o registro. |
+| `Button` | TextButton | Botão na sidebar (40 px de altura): linha de vidro `Accent` com rótulo e ícone realçados e mini espectro quando ativo; linha limpa com hover suave quando inativo. Participa do foco por teclado (PC); `tab:Destroy()` remove o registro. |
 | `Label` | TextLabel | Rótulo do botão. |
 | `IconLabel` | ImageLabel? | Ícone do botão, se houver. |
-| `Signal` | Frame | Trilho de sinal à esquerda do botão (visível na aba ativa e no hover). |
-| `Spectrum` | Frame | Mini espectro de quatro barras à direita (visível na aba ativa). |
-| `IndexLabel` | TextLabel | Índice de canal `01`..`NN` à direita (visível na aba inativa; dá lugar ao espectro na ativa). |
-| `Stroke` | UIStroke | Contorno do botão (`Accent` na aba ativa). |
+| `Spectrum` | Frame | Mini espectro de quatro barras em `Accent` à direita (visível na aba ativa). |
+| `IndexLabel` | TextLabel | Índice de canal `01`..`NN` em pílula à direita (visível na aba inativa; dá lugar ao espectro na ativa). |
 | `Scroller` | ScrollingFrame | Página rolável da aba (só a aba selecionada fica visível). |
 | `Content` | Frame | Container vertical das seções (`UIListLayout`). |
 | `Active` | boolean | `true` se a aba está selecionada. |
@@ -418,7 +419,7 @@ Destrói as seções, remove as entradas de busca da aba, remove-a de `Window.Ta
 local section = tab:Section({ Title = "Visuals", Opened = true, Columns = 1 })
 ```
 
-Card colapsável com cabeçalho clicável (chevron + título) e corpo com os elementos.
+Card colapsável com cabeçalho clicável (título à esquerda, chevron à direita, divisor hairline) e corpo com os elementos. Linhas de uma coluna são separadas por hairlines e botões (pílulas) recebem espaçamento vertical.
 
 | Campo | Tipo | Padrão | Descrição |
 | --- | --- | --- | --- |
@@ -473,7 +474,7 @@ Os construtores retornam `nil` se a seção estiver destruída ou se a fábrica 
 
 Barra lateral da janela: campo de busca, lista de abas e área de resultados da busca. É criada automaticamente por `Window.new`; não há construtor público. Acesse por `window.Sidebar` (fica `nil` após `window:Destroy()`). As abas são adicionadas quando você chama `window:Tab(config)` e estilizadas quando `window:SelectTab(tab)` é chamado.
 
-A navegação carrega o motivo de frequência da biblioteca: o fundo da sidebar é vidro com gradiente vertical (`SidebarColor` misturado a 20% do `Accent` no topo até `SidebarColor` na base) e um fio de sinal `LiveEdge` de 2 px em `Accent` no topo; o cabeçalho `CHANNELS` usa `Accent` com marca de quatro barras; cada aba inativa mostra um índice de canal esmaecido (`01`..`NN`) à direita; a aba ativa vira um canal sintonizado — vidro `Accent` (transparência 0.84), trilho de sinal 3×22 à esquerda, contorno `Accent` (0.6) e mini espectro de quatro barras (6/12/8/14 px, alternando `Accent` e `GlowColor`) no lugar do índice. O rodapé traz um equalizador fantasma de seis barras em `Accent`/`GlowColor` (transparência 0.82). Tudo deriva do tema, incluindo `Snow` e `Accent` customizados.
+A navegação segue o visual minimalista quente da biblioteca: fundo `SidebarColor`/`SidebarTransparency` em painel próprio com divisor direito de 1 px, campo de busca em pílula com contorno hairline e o rótulo discreto `Navigation` acima da lista. Cada aba inativa mostra um índice de canal `01`..`NN` em pílula à direita; a aba ativa vira um canal sintonizado — pílula com véu `Accent` (transparência 0.84), rótulo e ícone em `Accent`/`TextPrimary` e mini espectro de quatro barras em `Accent` (5/10/7/12 px) no lugar do índice. Tudo deriva do tema, incluindo `Snow` e `Accent` customizados.
 
 ### Campos
 
@@ -484,7 +485,6 @@ A navegação carrega o motivo de frequência da biblioteca: o fundo da sidebar 
 | `SearchContainer` | Frame | Container do campo de busca (fundo `ControlColor`). |
 | `SearchBox` | TextBox | Campo de busca (`PlaceholderText = "Search…"`, cor `TextPlaceholder`). Alterar `Text` atualiza os resultados. |
 | `SearchIcon` | ImageLabel | Ícone de busca. |
-| `DeckHeader` | Frame | Cabeçalho decorativo `CHANNELS` com a marca de barras. |
 | `TabList` | Frame | Lista vertical de botões de aba (`UIListLayout`). |
 | `Results` | ScrollingFrame | Lista de resultados da busca; invisível com busca vazia. |
 | `Tabs` | array | Handles de `Tab` na ordem de criação. |
@@ -494,7 +494,7 @@ A navegação carrega o motivo de frequência da biblioteca: o fundo da sidebar 
 | Método | Retorno | Descrição |
 | --- | --- | --- |
 | `AddTab(tab)` | — | Chamado por `window:Tab`; adiciona o botão da aba à `TabList` e o handle a `Tabs`. |
-| `SetActive(activeTab)` | — | Chamado por `window:SelectTab`; marca `tab.Active` e aplica o estilo ativo/inativo de botão, rótulo, ícone, trilho de sinal, contorno, índice de canal e mini espectro. |
+| `SetActive(activeTab)` | — | Chamado por `window:SelectTab`; marca `tab.Active` e aplica o estilo ativo/inativo de botão, rótulo, ícone, índice de canal e mini espectro. |
 | `Destroy()` | — | Destrói a busca anexada, limpa `Tabs` e destrói `Instance`. Chamado por `window:Destroy()`. |
 
 Não há callbacks próprios. A Sidebar é destruída junto com a janela (`window:Destroy()`).
@@ -552,7 +552,7 @@ Linha inteira clicável (`Row` + overlay transparente). A superfície reage a ho
 | --- | --- | --- | --- |
 | `Title` | string | `""` | Texto principal. |
 | `Desc` | string? | `nil` | Descrição secundária. |
-| `Variant` | `"Default"` \| `"Accent"` \| `"Danger"` | `"Default"` | `Default`: superfície com hover e pressed. `Accent`: preenchimento `Accent`, texto `OnAccent`, sem hover; pressed mantém transparência 0 e troca o fundo para `AccentPressed`. `Danger`: título em `Error` e barra de acento em `ErrorFill`, superfície com hover e pressed. |
+| `Variant` | `"Default"` \| `"Accent"` \| `"Danger"` | `"Default"` | `Default`: superfície com hover e pressed. `Accent`: preenchimento `Accent`, texto `OnAccent`, sem hover; pressed mantém transparência 0 e troca o fundo para `AccentPressed`. `Danger`: título em `Error`, contorno `ErrorFill` translúcido e superfície com hover e pressed. Botões sem descrição usam pílula (`RadiusPill`); com descrição, raio `RadiusRow`. |
 | `Callback` | function? | `nil` | `Callback()` sem argumentos, chamado a cada clique. |
 | `Disabled` | boolean | `false` | Estado inicial desabilitado (booleano estrito; só `true` desabilita). |
 
@@ -1037,42 +1037,43 @@ Créditos: Lucide (ISC) — asset IDs de `Footagesus/Icons` (MIT).
 
 Temas disponíveis: **`Carbon`** (escuro, padrão) e **`Snow`** (claro). O tema (e o `Accent` opcional) é fixado em `CreateWindow`; não há troca em runtime. Nome desconhecido emite `warn` e cai para `Carbon`.
 
-`Accent` pode ser qualquer `Color3`; `OnAccent` é derivado pela regra de contraste WCAG: cada canal sRGB é linearizado (`c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055)^2.4`), a luminância relativa é `0.2126·R + 0.7152·G + 0.0722·B` e escolhe-se a cor de maior razão de contraste entre `#0B0C0E` e `#FFFFFF`. `Accent`/`OnAccent` são usados nas barras do logo, aba ativa, barras de acento e títulos em `Button` `Accent`, trilho/knob do Toggle, preenchimento/knob do Slider, ícone `check`, barra do ProgressBar, barra de toast `Default`, botões `Accent` de Dialog e flash de busca. O estado pressed do `Button` `Accent` usa `AccentPressed = Accent:Lerp(OnAccent, 0.14)`, derivado do `Accent` efetivo (inclusive override); nos dois temas, `OnAccent` sobre `Accent` e `AccentPressed` mantém contraste `>= 4.5:1`.
+`Accent` pode ser qualquer `Color3`; `OnAccent` é derivado pela regra de contraste WCAG: cada canal sRGB é linearizado (`c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055)^2.4`), a luminância relativa é `0.2126·R + 0.7152·G + 0.0722·B` e escolhe-se a cor de maior razão de contraste entre `#0B0C0E` e `#FFFFFF`. `Accent`/`OnAccent` são usados no badge/barras do logo, aba ativa, títulos e ícones ativos, botões `Accent`, trilho/knob do Toggle, preenchimento/knob do Slider, ícone `check`, barra do ProgressBar, barra de toast `Default`, botões `Accent` de Dialog e flash de busca. O estado pressed do `Button` `Accent` usa `AccentPressed = Accent:Lerp(OnAccent, 0.14)`, derivado do `Accent` efetivo (inclusive override); nos dois temas, `OnAccent` sobre `Accent` e `AccentPressed` mantém contraste `>= 4.5:1`.
 
 ### Paletas
 
 | Token | Carbon | Snow |
 | --- | --- | --- |
-| `Accent` | `#FFFFFF` | `#0B0C0E` |
+| `Accent` | `#EDE0B4` | `#1C1B18` |
 | `OnAccent` | `#0B0C0E` | `#FFFFFF` |
-| `AccentPressed` | `Accent:Lerp(OnAccent, 0.14)` (`≈ #DDDDDD`) | `Accent:Lerp(OnAccent, 0.14)` (`≈ #2D2E30`) |
-| `WindowColor` / `WindowTransparency` | `#0B0C0E` / 0.12 | `#F2F3F5` / 0.04 |
-| `StrokeColor` / `StrokeTransparency` | `#FFFFFF` / 0.86 | `#0B0C0E` / 0.86 |
-| `SurfaceColor` / `SurfaceTransparency` | `#FFFFFF` / 0.94 | `#000000` / 0.955 |
-| `ControlColor` / `ControlTransparency` | `#FFFFFF` / 0.93 | `#000000` / 0.94 |
-| `ControlHoverTransparency` | 0.89 | 0.90 |
-| `ControlPressedTransparency` | 0.87 | 0.88 |
-| `TrackColor` / `TrackTransparency` | `#FFFFFF` / 0.86 | `#000000` / 0.85 |
-| `PopoverColor` / `PopoverTransparency` | `#0F1013` / 0.02 | `#FFFFFF` / 0 |
+| `AccentPressed` | `Accent:Lerp(OnAccent, 0.14)` (`≈ #CDC29D`) | `Accent:Lerp(OnAccent, 0.14)` (`≈ #3C3B38`) |
+| `WindowColor` / `WindowTransparency` | `#141413` / 0.04 | `#F4F2ED` / 0.04 |
+| `StrokeColor` / `StrokeTransparency` | `#FFFAF0` / 0.88 | `#1C1B18` / 0.86 |
+| `SurfaceColor` / `SurfaceTransparency` | `#FFFAF0` / 0.945 | `#000000` / 0.955 |
+| `ControlColor` / `ControlTransparency` | `#FFFAF0` / 0.935 | `#000000` / 0.94 |
+| `ControlHoverTransparency` | 0.90 | 0.90 |
+| `ControlPressedTransparency` | 0.88 | 0.88 |
+| `RowHoverTransparency` / `RowPressedTransparency` | 0.93 / 0.90 | 0.92 / 0.88 |
+| `TrackColor` / `TrackTransparency` | `#FFFAF0` / 0.88 | `#000000` / 0.85 |
+| `PopoverColor` / `PopoverTransparency` | `#1A1917` / 0.02 | `#FCFBF8` / 0 |
 | `PopoverStrokeTransparency` | 0.86 | 0.86 |
-| `SidebarColor` / `SidebarTransparency` | `#07090D` / 0.22 | `#E4E8F0` / 0.45 |
-| `DividerColor` / `DividerTransparency` | `#FFFFFF` / 0.90 | `#0B0C0E` / 0.90 |
-| `CardStrokeColor` / `CardStrokeTransparency` | `#FFFFFF` / 0.92 | `#0B0C0E` / 0.90 |
-| `ControlStrokeColor` / `ControlStrokeTransparency` | `#FFFFFF` / 0.88 | `#0B0C0E` / 0.86 |
-| `GlowColor` / `GlowTransparency` | `Info` (`#6CB8FF`) / 0.86 | `Info` (`#0B4A91`) / 0.90 |
-| `TextPrimary` / `TextPrimaryTransparency` | `#FFFFFF` / 0 | `#0B0C0E` / 0 |
-| `TextSecondary` / `TextSecondaryTransparency` | `#FFFFFF` / 0.32 | `#0B0C0E` / 0.28 |
-| `TextMuted` / `TextMutedTransparency` | `#FFFFFF` / 0.40 | `#0B0C0E` / 0.36 |
-| `DisabledText` / `DisabledTextTransparency` | `#FFFFFF` / 0.65 | `#0B0C0E` / 0.61 |
+| `SidebarColor` / `SidebarTransparency` | `#201E1B` / 0.32 | `#EEECE6` / 0.50 |
+| `DividerColor` / `DividerTransparency` | `#FFFAF0` / 0.82 | `#0B0C0E` / 0.88 |
+| `CardStrokeColor` / `CardStrokeTransparency` | `#FFFAF0` / 0.87 | `#0B0C0E` / 0.88 |
+| `ControlStrokeColor` / `ControlStrokeTransparency` | `#FFFAF0` / 0.84 | `#0B0C0E` / 0.86 |
+| `GlowColor` / `GlowTransparency` | `Accent` (`#EDE0B4`) / 0.90 | `Accent` (`#1C1B18`) / 0.90 |
+| `TextPrimary` / `TextPrimaryTransparency` | `#F5F3EE` / 0 | `#0B0C0E` / 0 |
+| `TextSecondary` / `TextSecondaryTransparency` | `#F5F3EE` / 0.34 | `#0B0C0E` / 0.28 |
+| `TextMuted` / `TextMutedTransparency` | `#F5F3EE` / 0.43 | `#0B0C0E` / 0.36 |
+| `DisabledText` / `DisabledTextTransparency` | `#F5F3EE` / 0.68 | `#0B0C0E` / 0.61 |
 | `DisabledControlTransparency` | 1 | 1 |
-| `DisabledIconTransparency` | 0.62 | 0.58 |
-| `TextPlaceholder` | `#B8BCC4` | `#4A4F57` |
+| `DisabledIconTransparency` | 0.64 | 0.58 |
+| `TextPlaceholder` | `#A8A49C` | `#4A4F57` |
 | `Success` / `Warning` / `Error` / `Info` | `#30D158` / `#FFD60A` / `#FF9E96` / `#6CB8FF` | `#0A5E27` / `#6B4A00` / `#A31B16` / `#0B4A91` |
-| `FocusRing` | `Info` (`#6CB8FF`) | `Info` (`#0B4A91`) |
+| `FocusRing` | `Accent` (`#EDE0B4`) | `Accent` (`#1C1B18`) |
 | `ErrorFill` / `OnError` | `#FF5A50` / `#0B0C0E` | `#C62828` / `#FFFFFF` |
 | `ScrimColor` / `ScrimTransparency` | `#000000` / 0.45 | `#000000` / 0.45 |
 
-`TextSecondary` e `TextMuted` compartilham a mesma cor base de `TextPrimary`, diferenciando-se pela transparência. `TextPlaceholder` é uma cor opaca dedicada, distinta de `TextPrimary`/`TextSecondary`, usada nos placeholders de `Input`, `ColorPicker` e da busca da `Sidebar`. `Success`/`Warning`/`Error`/`Info` são cores de foreground (texto/ícone); `ErrorFill` é preenchimento de ações/barras de perigo e `OnError` é o conteúdo sobre `ErrorFill`. `ControlPressedTransparency` é o estado pressionado de `Button` `Default`/`Danger` e `Toggle`, mais opaco que hover e normal; `AccentPressed` é o fundo opaco do pressed do `Button` `Accent` (derivado de `Accent` e `OnAccent`, sem usar `ControlPressedTransparency`). Os tokens aditivos de superfície e profundidade (`Sidebar*`, `Divider*`, `CardStroke*`, `ControlStroke*`, `Glow*`) mantêm as cores-base dos temas e alimentam camadas de vidro e contornos sutis: a Sidebar recebe fundo próprio, divisor direito, cabeçalho `CHANNELS`, trilho/espectro na aba ativa e equalizador fantasma no rodapé; o painel ganha sheen e brilho superior; cards/linhas e controles (`Input`, `Dropdown`, `Keybind`, `Slider`, `Toggle`, `Tab`) usam strokes de baixa opacidade; e o logo fica sobre um badge translúcido; `GlowColor` deriva de `Info`. `FocusRing` é um token aditivo derivado de `status.Info` (mesma cor de `Info`) e usado pelo anel `UIStroke` compartilhado da janela para indicar o foco de teclado (PC). Os tokens `Disabled*` são aditivos e derivados sem alterar os tokens existentes: `DisabledText` usa a mesma cor de `TextMuted`; `DisabledTextTransparency = min(1, TextMutedTransparency + 0.25)`; `DisabledControlTransparency = min(1, ControlTransparency + 0.30)`; `DisabledIconTransparency = min(1, TextSecondaryTransparency + 0.30)`. Eles são aplicados ao título/descrição da Row, ao fundo/texto/ícones de controles desabilitados e aos botões desabilitados de `Dialog`.
+`TextSecondary` e `TextMuted` compartilham a mesma cor base de `TextPrimary`, diferenciando-se pela transparência. `TextPlaceholder` é uma cor opaca dedicada, distinta de `TextPrimary`/`TextSecondary`, usada nos placeholders de `Input`, `ColorPicker` e da busca da `Sidebar`. `Success`/`Warning`/`Error`/`Info` são cores de foreground (texto/ícone); `ErrorFill` é preenchimento de ações/barras de perigo e `OnError` é o conteúdo sobre `ErrorFill`. `ControlPressedTransparency` é o estado pressionado de `Button` `Default`/`Danger` e `Toggle`, mais opaco que hover e normal; `AccentPressed` é o fundo opaco do pressed do `Button` `Accent` (derivado de `Accent` e `OnAccent`, sem usar `ControlPressedTransparency`). Os tokens aditivos de superfície (`Sidebar*`, `Divider*`, `CardStroke*`, `ControlStroke*`, `Glow*`, `RowHoverTransparency`, `RowPressedTransparency`) mantêm as cores-base dos temas e alimentam o visual quente e minimalista: a Sidebar recebe fundo próprio, divisor direito, busca em pílula, rótulo `Navigation`, índice em pílula na aba inativa e mini espectro na ativa; cards e linhas usam separadores hairline; os controles (`Input`, `Dropdown`, `Keybind`, `Slider`, `Toggle`, `Tab`) usam pílulas e strokes de baixa opacidade; e o logo fica sobre um badge translúcido. `GlowColor` deriva de `Accent` e `FocusRing` também deriva de `Accent`, usado pelo anel `UIStroke` compartilhado da janela para indicar o foco de teclado (PC). Os tokens `Disabled*` são aditivos e derivados sem alterar os tokens existentes: `DisabledText` usa a mesma cor de `TextMuted`; `DisabledTextTransparency = min(1, TextMutedTransparency + 0.25)`; `DisabledControlTransparency = min(1, ControlTransparency + 0.30)`; `DisabledIconTransparency = min(1, TextSecondaryTransparency + 0.30)`. Eles são aplicados ao título/descrição da Row, ao fundo/texto/ícones de controles desabilitados e aos botões desabilitados de `Dialog`.
 
 O contraste é avaliado na composição alfa real: `Window` sobre backdrops `#000000`, `#808080` e `#FFFFFF`, e `Surface`/`Control` (incluindo hover e pressed)/`Popover` sobre `Window`. `TextPrimary`, `TextSecondary`, `TextMuted`, `TextPlaceholder` e os foregrounds de status `Success`/`Warning`/`Error`/`Info` mantêm `>= 4.5:1` em ambos os temas; preenchimentos/gráficos de status como `ErrorFill` mantêm `>= 3:1` contra as superfícies; `OnError` sobre `ErrorFill` e `OnAccent` sobre `Accent`/`AccentPressed` mantêm `>= 4.5:1`. `FocusRing` mantém >= 3:1 contra Window, Surface, Control, ControlHover, ControlPressed e Popover nos dois temas e nos três backdrops de teste.
 
@@ -1081,12 +1082,12 @@ O contraste é avaliado na composição alfa real: `Window` sobre backdrops `#00
 | Token | Valor |
 | --- | --- |
 | `Name` | `"Carbon"` ou `"Snow"` |
-| `RadiusWindow` / `RadiusCard` / `RadiusRow` / `RadiusControl` / `RadiusSmall` / `RadiusPill` | 20 / 14 / 12 / 10 / 8 / 999 |
+| `RadiusWindow` / `RadiusCard` / `RadiusRow` / `RadiusControl` / `RadiusSmall` / `RadiusPill` | 16 / 14 / 12 / 10 / 8 / 999 |
 | `FontFamily` | `"rbxasset://fonts/families/GothamSSm.json"` |
 | `TextTitle` / `TextHeading` / `TextLabel` / `TextBody` / `TextSmall` | 16 / 13 / 14 / 13 / 12 |
 | `TitlebarHeight` / `SidebarWidth` | 48 / 208 |
 | `RowHeight` / `RowCompactHeight` | 56 / 44 |
-| `SectionPadding` / `SectionGap` / `ElementGap` / `ContentPadding` | 10 / 10 / 6 / 16 |
+| `SectionPadding` / `SectionGap` / `ElementGap` / `ContentPadding` | 12 / 10 / 8 / 16 |
 | `MotionFast` / `MotionNormal` | 0.12 / 0.18 |
 
 `window.Theme` expõe todos esses campos já resolvidos (cores como `Color3`).

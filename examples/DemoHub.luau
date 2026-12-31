@@ -89,9 +89,9 @@ if type(cleanupState) == "table" and type(cleanupState.onCleanup) == "function" 
 	end
 end
 
-local homeTab = win:Tab({ Title = "Home", Icon = "house" })
-local utilitiesTab = win:Tab({ Title = "Utilities", Icon = "wrench" })
-local configTab = win:Tab({ Title = "Config", Icon = "settings" })
+local homeTab = win:Tab({ Title = "Home", Subtitle = "Overview and quick actions", Icon = "house" })
+local utilitiesTab = win:Tab({ Title = "Utilities", Subtitle = "Toggles, sliders and combat helpers", Icon = "wrench" })
+local configTab = win:Tab({ Title = "Config", Subtitle = "Presets, inputs and interface preferences", Icon = "settings" })
 
 -- Home ----------------------------------------------------------------------
 
@@ -435,7 +435,7 @@ typesSection:Button({
 
 -- Stress Lab ----------------------------------------------------------------
 
-local stressTab = win:Tab({ Title = "Stress Lab", Icon = "activity" })
+local stressTab = win:Tab({ Title = "Stress Lab", Subtitle = "Performance test across every component", Icon = "activity" })
 
 local controlsA = stressTab:Section({ Title = "Controls A", Columns = 2 })
 controlsA:Toggle({ Title = "Auto Sprint", Default = false, Flag = "stress_auto_sprint", Callback = function(v) print("[Demo]", "Auto Sprint:", tostring(v)) end })

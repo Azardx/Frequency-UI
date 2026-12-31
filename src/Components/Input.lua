@@ -39,7 +39,11 @@ function Input(ctx, config)
 		Parent = row.Control,
 	}, {
 		New("UICorner", {
-			CornerRadius = UDim.new(0, theme.RadiusSmall),
+			CornerRadius = UDim.new(0, theme.RadiusPill),
+		}),
+		New("UIPadding", {
+			PaddingLeft = UDim.new(0, 10),
+			PaddingRight = UDim.new(0, 10),
 		}),
 		New("UIStroke", {
 			Color = theme.ControlStrokeColor,

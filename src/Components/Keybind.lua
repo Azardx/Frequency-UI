@@ -47,7 +47,7 @@ function Keybind(ctx, config, section)
 		Parent = row.Control,
 	}, {
 		New("UICorner", {
-			CornerRadius = UDim.new(0, theme.RadiusSmall),
+			CornerRadius = UDim.new(0, theme.RadiusPill),
 		}),
 		stroke,
 	})

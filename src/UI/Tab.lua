@@ -8,16 +8,14 @@ local Tab = {}
 
 local BUTTON_HEIGHT = 40
 local ICON_SIZE = 16
-local ICON_X = 14
-local TITLE_X_ICON = 38
-local TITLE_X_PLAIN = 16
-local TITLE_RIGHT = 30
-local SIGNAL_WIDTH = 3
-local SIGNAL_HEIGHT = 22
+local ICON_X = 12
+local TITLE_X_ICON = 34
+local TITLE_X_PLAIN = 14
+local TITLE_RIGHT = 44
 local SPECTRUM_WIDTH = 14
-local SPECTRUM_HEIGHT = 14
+local SPECTRUM_HEIGHT = 12
 local SPECTRUM_RIGHT = 12
-local SPECTRUM_BARS = { 6, 12, 8, 14 }
+local SPECTRUM_BARS = { 5, 10, 7, 12 }
 local SCROLLBAR_THICKNESS = 4
 local SCROLLER_BOTTOM = 16
 
@@ -77,32 +75,13 @@ function Tab.new(window, config)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 
-	local sig = New("Frame", {
-		Size = UDim2.fromOffset(SIGNAL_WIDTH, SIGNAL_HEIGHT),
-		Position = UDim2.new(0, 0, 0.5, 0),
-		AnchorPoint = Vector2.new(0, 0.5),
-		BackgroundColor3 = theme.Accent,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-	}, {
-		New("UICorner", {
-			CornerRadius = UDim.new(1, 0),
-		}),
-	})
-
-	local stroke = New("UIStroke", {
-		Color = theme.ControlStrokeColor,
-		Transparency = 1,
-		Thickness = 1,
-	})
-
 	local sBars = {}
 	for barIndex = 1, #SPECTRUM_BARS do
 		sBars[barIndex] = New("Frame", {
 			Size = UDim2.fromOffset(2, SPECTRUM_BARS[barIndex]),
 			Position = UDim2.new(0, (barIndex - 1) * 4, 1, 0),
 			AnchorPoint = Vector2.new(0, 1),
-			BackgroundColor3 = barIndex % 2 == 0 and theme.GlowColor or theme.Accent,
+			BackgroundColor3 = theme.Accent,
 			BackgroundTransparency = 0,
 			BorderSizePixel = 0,
 		})
@@ -117,25 +96,28 @@ function Tab.new(window, config)
 	}, sBars)
 
 	local indexLabel = New("TextLabel", {
-		Position = UDim2.new(1, -SPECTRUM_RIGHT, 0.5, 0),
+		Position = UDim2.new(1, -10, 0.5, 0),
 		AnchorPoint = Vector2.new(1, 0.5),
-		Size = UDim2.fromOffset(18, 14),
-		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(22, 16),
+		BackgroundColor3 = theme.ControlColor,
+		BackgroundTransparency = theme.ControlTransparency,
 		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Medium),
-		TextSize = 9,
+		TextSize = 10,
 		TextColor3 = theme.TextSecondary,
 		TextTransparency = theme.TextSecondaryTransparency,
 		Text = string.format("%02d", index),
-		TextXAlignment = Enum.TextXAlignment.Right,
+		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
+	}, {
+		New("UICorner", {
+			CornerRadius = UDim.new(0, theme.RadiusPill),
+		}),
 	})
 
 	local kids = {
 		New("UICorner", {
-			CornerRadius = UDim.new(0, theme.RadiusControl),
+			CornerRadius = UDim.new(0, theme.RadiusRow),
 		}),
-		stroke,
-		sig,
 	}
 	if icon ~= nil then
 		kids[#kids + 1] = icon
@@ -192,9 +174,57 @@ function Tab.new(window, config)
 		content,
 	})
 
+	local subtitle = config.Subtitle
+	if subtitle ~= nil then
+		subtitle = tostring(subtitle)
+	end
+	local headerH = subtitle ~= nil and 42 or 26
+	local headerKids = {
+		New("TextLabel", {
+			Name = "PageTitle",
+			Position = UDim2.new(0, 0, 0, 0),
+			Size = UDim2.new(1, 0, 0, 26),
+			BackgroundTransparency = 1,
+			FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Bold),
+			TextSize = theme.TextTitle + 2,
+			TextColor3 = theme.TextPrimary,
+			TextTransparency = theme.TextPrimaryTransparency,
+			Text = title,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}),
+	}
+	if subtitle ~= nil then
+		headerKids[2] = New("TextLabel", {
+			Name = "Subtitle",
+			Position = UDim2.new(0, 0, 0, 26),
+			Size = UDim2.new(1, 0, 0, 16),
+			BackgroundTransparency = 1,
+			FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Regular),
+			TextSize = theme.TextSmall,
+			TextColor3 = theme.TextSecondary,
+			TextTransparency = theme.TextSecondaryTransparency,
+			Text = subtitle,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
+	end
+	local pageHeader = New("Frame", {
+		Name = "PageHeader",
+		Size = UDim2.new(1, 0, 0, headerH),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = -1,
+		Parent = content,
+	}, headerKids)
+
 	local h = {
 		Window = window,
 		Title = title,
+		Subtitle = subtitle,
+		PageHeader = pageHeader,
 		Icon = iconSrc,
 		IconId = id,
 		Index = index,
@@ -202,10 +232,8 @@ function Tab.new(window, config)
 		Button = button,
 		Label = lbl,
 		IconLabel = icon,
-		Signal = sig,
 		Spectrum = spec,
 		IndexLabel = indexLabel,
-		Stroke = stroke,
 		Scroller = scroller,
 		Content = content,
 		Active = false,
@@ -220,11 +248,8 @@ function Tab.new(window, config)
 		if dead or low or h.Active then
 			return
 		end
-		button.BackgroundColor3 = theme.ControlColor
-		button.BackgroundTransparency = theme.ControlTransparency
-		sig.BackgroundTransparency = 0.45
-		stroke.Color = theme.ControlStrokeColor
-		stroke.Transparency = theme.ControlStrokeTransparency
+		button.BackgroundColor3 = theme.Accent
+		button.BackgroundTransparency = theme.RowHoverTransparency
 	end))
 
 	table.insert(conns, button.MouseLeave:Connect(function()
@@ -232,8 +257,6 @@ function Tab.new(window, config)
 			return
 		end
 		button.BackgroundTransparency = 1
-		sig.BackgroundTransparency = 1
-		stroke.Transparency = 1
 	end))
 
 	local function activate()

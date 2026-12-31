@@ -4,7 +4,7 @@ Luau interface library for Roblox scripts and hubs: **a single file** (`dist/Fre
 
 ## What it is
 
-Frequency UI is a Roblox UI library with a WindUI-style imperative API (window → tabs → sections → components) and a layered "dark glass" look inspired by S7x: a frequency-deck sidebar (accent-tinted glass gradient, `CHANNELS` header, numbered channels with a live spectrum on the active one, six-bar ghost equalizer), top sheen and glow, translucent logo badge, and low-opacity card/control outlines. Everything is built in code, with no Studio plugins, Rojo, or external libraries:
+Frequency UI is a Roblox UI library with a WindUI-style imperative API (window → tabs → sections → components) and a warm, minimal identity: near-black charcoal panel (`#141413`), warm cream accent (`#EDE0B4`), flat hairline-separated rows inside soft cards, pill controls, and a restrained sidebar with a small `Navigation` label, numbered channel pills, and a live four-bar spectrum on the active tab. Everything is built in code, with no Studio plugins, Rojo, or external libraries:
 
 - **Window** draggable by its titlebar (mouse and touch), with viewport auto-fit, open/close animation, an optional floating button, and a toggle key (`RightShift` by default).
 - **Sidebar** with built-in search (filters elements by title, description, tab, and section; clicking a result switches tabs, opens the section, scrolls to the element, and highlights it).
@@ -18,32 +18,34 @@ The complete API reference is in [`docs/API.md`](docs/API.md) (in Portuguese).
 
 ## Visual
 
-The default theme, **Carbon**, is translucent dark glass (`#0B0C0E` with 0.12 transparency) with rounded corners (radius 20) and four **white L-shaped brackets** attached outside the panel corners — the visual signature of the S7x references. The 48 px titlebar carries the "equalizer" logo (4 vertical bars in the accent color), a highlighted title, a version badge, and a close button.
+The default theme, **Carbon**, is a near-black warm charcoal panel (`#141413`, radius 16) with a thin hairline outline and a 48 px titlebar carrying the equalizer logo on a small warm badge, the title, a cream version pill, and a round close button. No corner brackets or sheen: flat warm surfaces, cream accent, and pill controls carry the identity.
 
 ```text
  ┌ overlays (toasts at the top right) ───────────────────────┐
  │                                              [ toast ]  │
  │                                                          │
- │   ┌── dark glass panel, radius 20 ──────────────────────┐ │  ← white L brackets
- │   │ ▮▮▮  Title                           v1.0.0    ×  │ │    at all 4 corners
+ │   ┌── warm charcoal panel, radius 16 ───────────────────┐ │
+ │   │ ▮▮▮  Title                           v1.0.0    ×  │ │
  │   ├────────────────┬──────────────────────────────────┤ │
- │   │ ⌕ Search…      │  ┌────────────────────────────┐  │ │
- │   │ ┌────────────┐ │  │ ⌄ Section (translucent card)│  │ │
- │   │ │ Home     ▮ │ │  │  ▎ Title      [ control ]  │  │ │  ← vertical accent bar
- │   │ └────────────┘ │  │  ▎ Title      [ control ]  │  │ │    on the left of the
- │   │   Tab 2        │  │    Description             │  │ │    row (56 px)
- │   │   Tab 3        │  └────────────────────────────┘  │ │
+ │   │ ⌕ Search…      │  Home                              │ │
+ │   │ Navigation     │  Overview and quick actions        │ │
+ │   │ ▸ Home     ▮▮▮ │  ┌────────────────────────────┐  │ │
+ │   │   Utilities 02 │  │ Section                 ⌄  │  │ │
+ │   │   Config    03 │  │ ────────────────────────── │  │ │
+ │   │                │  │ Title            [control] │  │ │
+ │   │                │  │ Description                │  │ │
+ │   │                │  └────────────────────────────┘  │ │
  │   └────────────────┴──────────────────────────────────┘ │
  └──────────────────────────────────────────────────────────┘
 ```
 
-- **Sidebar (208 px):** search field (`Search…`, 34 px), a small `CHANNELS` deck header, a 40 px tab list and a six-bar ghost equalizer watermark at the bottom; the glass background fades from `Accent`-tinted at the top to `SidebarColor` at the bottom, with a 2 px `Accent` live edge. Inactive tabs stay clean (with a faint `01`..`NN` channel index on the right and a subtle hover); the active tab is a tuned channel — tinted accent-glass row (radius 10), 3×22 `Accent` signal rail on the left, `Accent` outline and a four-bar mini spectrum (alternating `Accent` and `GlowColor`) replacing the index.
-- **Content area:** transparent background, per-tab scrolling, 16 px padding. Each section is a card with radius 14, a header with a chevron and title, and a body with 6 px spacing (or a two-column grid).
-- **Control rows:** translucent light surface with radius 12, a 3×16 px vertical accent bar on the left, title and description on the left, and the control on the right. Height is 56 px with a description and 44 px without one.
-- **Controls:** Toggle on a pill track with an animated knob; Slider with a thin track, accent fill and knob, and a numeric value beside it; Dropdown in a 28 px rounded button (radius 8); Input and Keybind in 28 px fields; ColorPicker in a square swatch that opens the popover; Button in three variants (`Default`, `Accent`, `Danger`); ProgressBar on a pill track.
+- **Sidebar (208 px):** slightly lighter warm panel with a 1 px right divider, pill search field (`Search…`, 34 px), a small muted `Navigation` label, a 40 px tab list. Inactive tabs show a muted icon and label plus a faint `01`..`NN` channel pill on the right; the active tab is a warm cream-tinted glass row (transparency 0.84) with cream icon, white label and a four-bar `Accent` mini spectrum replacing the index.
+- **Content area:** transparent background, per-tab scrolling, 16 px padding, page title and optional `Subtitle` (`tab:Section` content below). Each section is a card with radius 14, hairline border, header with title on the left and chevron on the right, a hairline divider, and body rows separated by hairlines (or a two-column grid for compact controls).
+- **Control rows:** flat while resting, with a warm hover tint (`RowHoverTransparency`), title semibold on the left, muted description under it, a hairline separator at the bottom, and the control on the right. Height is 56 px with a description and 44 px without one; compact two-column rows are soft rounded chips.
+- **Controls:** pill-shaped throughout — Toggle on a 40×22 track (cream when on, dark when off) with an animated knob; Slider with a thin track, cream fill, knob and numeric value pill; Dropdown in a 28 px pill button; Input and Keybind in 28 px pill fields; ColorPicker in a pill swatch opening the popover; Button in three variants (`Default` outlined pill, `Accent` solid cream pill with dark text, `Danger` error-outline pill), with radius 12 when it has a description; ProgressBar on a pill track.
 - **Popovers:** float in `OverlayFrame`, above the body and inside the panel (following auto-fit scale), with a transparent scrim that closes on an outside click. Dropdown and ColorPicker reposition when scrolling the page or dragging the window.
-- **Snow (light theme):** light glass `#F2F3F5` (0.04 transparency), dark text and strokes `#0B0C0E`, black translucent surfaces and controls, and `#0B0C0E` accent (the active tab uses the same tinted glass, rail, outline and spectrum treatment in dark ink). Status colors are the same in both themes: `Success` `#30D158`, `Warning` `#FFD60A`, `Error` `#FF453A`, `Info` `#0A84FF`.
-- **Accent:** any `Color3` in `Accent` recolors the logo bars, active tab, row side bars, toggles, sliders, progress, checks, and accent buttons; text over the accent (`OnAccent`) is chosen automatically by contrast.
+- **Snow (light theme):** warm white paper `#F4F2ED` (0.04 transparency), dark ink text and strokes `#0B0C0E`, black translucent surfaces and controls, black ink accent `#1C1B18` and the same pill/hairline layout. Status colors: `Success` `#0A5E27`, `Warning` `#6B4A00`, `Error` `#A31B16`, `Info` `#0B4A91` (Carbon uses `#30D158`, `#FFD60A`, `#FF9E96`, `#6CB8FF`).
+- **Accent:** any `Color3` in `Accent` recolors the titlebar badge/logo, active tab, toggles, sliders, progress, checks, focus ring, and accent buttons; text over the accent (`OnAccent`) is chosen automatically by contrast.
 
 ## Installation
 
@@ -113,8 +115,8 @@ local window = Frequency:CreateWindow({
 })
 ```
 
-- **`Carbon`** (default): `#0B0C0E` dark glass, translucent white surfaces and controls, white accent.
-- **`Snow`**: `#F2F3F5` light glass, translucent black surfaces and controls, `#0B0C0E` accent.
+- **`Carbon`** (default): `#141413` warm charcoal, warm translucent surfaces and controls, cream accent `#EDE0B4`, off-white text `#F5F3EE`.
+- **`Snow`**: `#F4F2ED` warm paper, translucent black surfaces and controls, ink accent `#1C1B18`.
 - Theme and accent are **fixed at window creation** (there is no runtime switching in v1). An unknown theme name emits `warn` and uses `Carbon`; an `Accent` that is not a `Color3` is ignored.
 - `Frequency:Notify` and `Frequency:Dialog` use the theme and `LowPower` mode of the most recently created window (or `Carbon` if no window exists).
 - Full tokens (colors, transparencies, radii, typography, animation timings) are in [`docs/API.md#temas-e-tokens`](docs/API.md#temas-e-tokens).
@@ -237,9 +239,9 @@ src/Core/New.lua                 instance builder
 src/Core/Motion.lua              TweenService wrapper (respects LowPower)
 src/Core/Host.lua                ScreenGui host: gethui -> CoreGui -> PlayerGui
 src/UI/Overlay.lua               window popovers (scrim, positioning, closing)
-src/UI/Row.lua                   base row (accent bar, title, description, control)
-src/UI/Window.lua                ScreenGui, panel, brackets, titlebar, drag, fit, flags/config, lifecycle
-src/UI/Sidebar.lua               search, tab list, and results
+src/UI/Row.lua                   base row (title, description, control, hairline separator)
+src/UI/Window.lua                ScreenGui, panel, titlebar pill, drag, fit, flags/config, lifecycle
+src/UI/Sidebar.lua               search, Navigation label, tab list, and results
 src/UI/Tab.lua                   tab page, button, Select, Section
 src/UI/Section.lua               collapsible card, 1/2 columns, element builders, search
 src/UI/Search.lua                search index, results, scroll, highlight
@@ -261,7 +263,7 @@ dist/FrequencyUI.lua             generated single-file bundle (committed)
 
 ## Credits
 
-- **Inspiration:** [WindUI](https://github.com/Footagesus/WindUI) for the imperative API, sidebar with search, and card sections; visual from the **S7x** references (translucent dark glass, corner brackets, accent pills, and vertical bars).
+- **Inspiration:** [WindUI](https://github.com/Footagesus/WindUI) for the imperative API, sidebar with search, and card sections; warm minimal visual language (charcoal panel, cream accent, pill controls, hairline rows) with the Frequency equalizer motif.
 - **Icons:** [Lucide](https://lucide.dev) (ISC license); the embedded asset IDs come from the [Footagesus/Icons](https://github.com/Footagesus/Icons) package (MIT license).
 - **Font:** Gotham SSm via `rbxasset://fonts/families/GothamSSm.json` (Roblox default font).
 

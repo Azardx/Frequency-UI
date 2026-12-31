@@ -1897,7 +1897,6 @@ local ok, result = xpcall(function()
 			assert(focusWin:_IsFocusable(item) == false, "disabled control focus item should leave Tab cycle")
 		end
 		local disButtonOverlay = disButton.Instance:FindFirstChild("Overlay")
-		local disButtonAccent = disButton.Instance:FindFirstChild("Accent")
 		local disToggleOverlay = disToggle.Instance:FindFirstChild("Overlay")
 		local disToggleControl = disToggle.Instance:FindFirstChild("Control")
 		local disToggleTrack = disToggleControl ~= nil and disToggleControl:FindFirstChild("Track") or nil
@@ -1915,7 +1914,7 @@ local ok, result = xpcall(function()
 		local disDropdownChevron = disDropdownButton ~= nil and disDropdownButton:FindFirstChild("Chevron") or nil
 		local disColorControl = disColor.Instance:FindFirstChild("Control")
 		local disColorSwatch = disColorControl ~= nil and disColorControl:FindFirstChild("ColorSwatch") or nil
-		assert(disButtonOverlay ~= nil and disButtonAccent ~= nil, "button visuals should exist")
+		assert(disButtonOverlay ~= nil and disButton.Instance:FindFirstChild("Title") ~= nil, "button visuals should exist")
 		assert(disToggleOverlay ~= nil and disToggleTrack ~= nil and disToggleKnob ~= nil, "toggle visuals should exist")
 		assert(disSliderFill ~= nil and disSliderKnob ~= nil and disSliderLabel ~= nil and disSliderOverlay ~= nil, "slider visuals should exist")
 		assert(disInputBox ~= nil, "input box should exist")
@@ -1924,7 +1923,6 @@ local ok, result = xpcall(function()
 		assert(disColorSwatch ~= nil, "color swatch should exist")
 		local function assertRowMuted(handle, label)
 			local root = handle.Instance
-			assert(sameColor(root.BackgroundColor3, disTheme.ControlColor), label .. " root color should stay ControlColor")
 			assertNear(root.BackgroundTransparency, disTheme.DisabledControlTransparency, label .. " root should be muted")
 			local title = root:FindFirstChild("Title")
 			local desc = root:FindFirstChild("Desc")
@@ -1935,8 +1933,11 @@ local ok, result = xpcall(function()
 		end
 		local function assertRowEnabled(handle, label)
 			local root = handle.Instance
-			assert(sameColor(root.BackgroundColor3, disTheme.ControlColor), label .. " root color should be restored")
-			assertNear(root.BackgroundTransparency, disTheme.ControlTransparency, label .. " root should be restored")
+			if sameColor(root.BackgroundColor3, disTheme.ControlColor) then
+				assertNear(root.BackgroundTransparency, disTheme.ControlTransparency, label .. " root should be restored")
+			else
+				assert(sameColor(root.BackgroundColor3, disTheme.Accent) and root.BackgroundTransparency == 1, label .. " flat row should rest transparent")
+			end
 			local title = root:FindFirstChild("Title")
 			local desc = root:FindFirstChild("Desc")
 			assert(title ~= nil and sameColor(title.TextColor3, disTheme.TextPrimary), label .. " title color should be restored")
@@ -1956,7 +1957,7 @@ local ok, result = xpcall(function()
 		for _, entry in ipairs(disHandles) do
 			assertRowMuted(entry[1], "disabled " .. entry[2])
 		end
-		assert(disButtonOverlay.Active == false and disButtonAccent.BackgroundTransparency == 1, "disabled button should hide overlay and accent")
+		assert(disButtonOverlay.Active == false and math.abs(disButton.Instance.BackgroundTransparency - disTheme.DisabledControlTransparency) <= 0.001, "disabled button should hide overlay and be muted")
 		assert(disToggleOverlay.Active == false, "disabled toggle overlay should be inactive")
 		assert(sameColor(disToggleTrack.BackgroundColor3, disTheme.ControlColor) and math.abs(disToggleTrack.BackgroundTransparency - disTheme.DisabledControlTransparency) <= 0.001, "disabled toggle track should be muted")
 		assert(sameColor(disToggleKnob.BackgroundColor3, disTheme.DisabledText) and math.abs(disToggleKnob.BackgroundTransparency - disTheme.DisabledTextTransparency) <= 0.001, "disabled toggle knob should be muted")
@@ -2068,7 +2069,7 @@ local ok, result = xpcall(function()
 		for _, entry in ipairs(disHandles) do
 			assertRowEnabled(entry[1], "reenabled " .. entry[2])
 		end
-		assert(disButtonOverlay.Active == true and disButtonAccent.BackgroundTransparency == 0, "reenabled button should restore overlay and accent")
+		assert(disButtonOverlay.Active == true and sameColor(disButton.Instance.BackgroundColor3, disTheme.ControlColor) and math.abs(disButton.Instance.BackgroundTransparency - disTheme.ControlTransparency) <= 0.001, "reenabled button should restore overlay and surface")
 		assert(disToggleOverlay.Active == true, "reenabled toggle overlay should be active")
 		assert(sameColor(disToggleTrack.BackgroundColor3, disTheme.Accent) and disToggleTrack.BackgroundTransparency == 0, "reenabled checked toggle track should use accent")
 		assert(sameColor(disToggleKnob.BackgroundColor3, disTheme.OnAccent) and disToggleKnob.BackgroundTransparency == 0, "reenabled checked toggle knob should use OnAccent")

@@ -54,6 +54,12 @@ function ProgressBar(ctx, config)
 	})
 
 	local children = {
+		New("UIPadding", {
+			PaddingLeft = UDim.new(0, theme.SectionPadding),
+			PaddingRight = UDim.new(0, theme.SectionPadding),
+			PaddingTop = UDim.new(0, 6),
+			PaddingBottom = UDim.new(0, 4),
+		}),
 		New("UIListLayout", {
 			FillDirection = Enum.FillDirection.Vertical,
 			Padding = UDim.new(0, 4),
