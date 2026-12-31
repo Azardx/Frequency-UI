@@ -4,7 +4,7 @@ Luau interface library for Roblox scripts and hubs: **a single file** (`dist/Fre
 
 ## What it is
 
-Frequency UI is a Roblox UI library with a WindUI-style imperative API (window → tabs → sections → components) and a "dark glass" look inspired by S7x. Everything is built in code, with no Studio plugins, Rojo, or external libraries:
+Frequency UI is a Roblox UI library with a WindUI-style imperative API (window → tabs → sections → components) and a layered "dark glass" look inspired by S7x: tinted sidebar with a hairline divider, top sheen and glow, translucent logo badge, and low-opacity card/control outlines. Everything is built in code, with no Studio plugins, Rojo, or external libraries:
 
 - **Window** draggable by its titlebar (mouse and touch), with viewport auto-fit, open/close animation, an optional floating button, and a toggle key (`RightShift` by default).
 - **Sidebar** with built-in search (filters elements by title, description, tab, and section; clicking a result switches tabs, opens the section, scrolls to the element, and highlights it).

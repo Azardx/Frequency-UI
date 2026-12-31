@@ -60,6 +60,12 @@ function Sidebar.new(window)
 		New("UICorner", {
 			CornerRadius = UDim.new(0, theme.RadiusControl),
 		}),
+		New("UIStroke", {
+			Color = theme.ControlStrokeColor,
+			Transparency = theme.ControlStrokeTransparency,
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
 		searchIcon,
 		searchBox,
 	})
@@ -99,11 +105,22 @@ function Sidebar.new(window)
 		Name = "Sidebar",
 		Position = UDim2.new(0, 0, 0, 0),
 		Size = UDim2.new(0, theme.SidebarWidth, 1, 0),
-		BackgroundTransparency = 1,
+		BackgroundColor3 = theme.SidebarColor,
+		BackgroundTransparency = theme.SidebarTransparency,
 		BorderSizePixel = 0,
 		ZIndex = 1,
 		Parent = window.Body,
 	}, {
+		New("Frame", {
+			Name = "Divider",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, 0, 0, 0),
+			Size = UDim2.new(0, 1, 1, 0),
+			BackgroundColor3 = theme.DividerColor,
+			BackgroundTransparency = theme.DividerTransparency,
+			BorderSizePixel = 0,
+			ZIndex = 2,
+		}),
 		searchContainer,
 		tabList,
 		results,

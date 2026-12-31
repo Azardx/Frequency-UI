@@ -75,6 +75,12 @@ function Tab.new(window, config)
 		New("UICorner", {
 			CornerRadius = UDim.new(0, theme.RadiusControl),
 		}),
+		New("UIStroke", {
+			Color = theme.ControlStrokeColor,
+			Transparency = theme.ControlStrokeTransparency,
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
 	}
 	if iconLabel ~= nil then
 		buttonChildren[#buttonChildren + 1] = iconLabel

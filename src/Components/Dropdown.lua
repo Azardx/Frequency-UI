@@ -525,6 +525,12 @@ local Dropdown = function(ctx, config)
 		New("UICorner", {
 			CornerRadius = UDim.new(0, theme.RadiusSmall),
 		}),
+		New("UIStroke", {
+			Color = theme.ControlStrokeColor,
+			Transparency = theme.ControlStrokeTransparency,
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
 		label,
 		chevron,
 	})

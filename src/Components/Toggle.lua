@@ -52,6 +52,12 @@ function Toggle(ctx, config)
 		New("UICorner", {
 			CornerRadius = UDim.new(1, 0),
 		}),
+		New("UIStroke", {
+			Color = theme.ControlStrokeColor,
+			Transparency = theme.ControlStrokeTransparency,
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
 		knob,
 	})
 

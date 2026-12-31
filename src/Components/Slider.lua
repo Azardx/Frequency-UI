@@ -78,6 +78,12 @@ function Slider(ctx, config)
 		New("UICorner", {
 			CornerRadius = UDim.new(0, theme.RadiusPill),
 		}),
+		New("UIStroke", {
+			Color = theme.ControlStrokeColor,
+			Transparency = theme.ControlStrokeTransparency,
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
 		fill,
 	})
 
@@ -91,6 +97,12 @@ function Slider(ctx, config)
 	}, {
 		New("UICorner", {
 			CornerRadius = UDim.new(0, theme.RadiusPill),
+		}),
+		New("UIStroke", {
+			Color = theme.ControlStrokeColor,
+			Transparency = theme.ControlStrokeTransparency,
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		}),
 	})
 

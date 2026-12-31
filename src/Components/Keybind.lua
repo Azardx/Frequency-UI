@@ -26,9 +26,9 @@ function Keybind(ctx, config, section)
 	end
 
 	local stroke = New("UIStroke", {
-		Color = theme.Accent,
+		Color = theme.ControlStrokeColor,
 		Thickness = 1,
-		Transparency = 1,
+		Transparency = theme.ControlStrokeTransparency,
 	})
 
 	local button = New("TextButton", {
@@ -77,11 +77,13 @@ function Keybind(ctx, config, section)
 		end
 		if capturing then
 			button.Text = "Press a key…"
+			stroke.Color = theme.Accent
 			stroke.Transparency = 0.2
 		else
 			local value = Util.keyName(state:Get())
 			button.Text = value or "None"
-			stroke.Transparency = 1
+			stroke.Color = theme.ControlStrokeColor
+			stroke.Transparency = theme.ControlStrokeTransparency
 		end
 	end
 

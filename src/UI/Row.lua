@@ -31,6 +31,10 @@ function Row.new(ctx, config)
 		BackgroundColor3 = theme.Accent,
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
+	}, {
+		New("UICorner", {
+			CornerRadius = UDim.new(1, 0),
+		}),
 	})
 
 	local titleProps = {
@@ -87,6 +91,12 @@ function Row.new(ctx, config)
 	local children = {
 		New("UICorner", {
 			CornerRadius = UDim.new(0, theme.RadiusRow),
+		}),
+		New("UIStroke", {
+			Color = theme.ControlStrokeColor,
+			Transparency = theme.ControlStrokeTransparency,
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		}),
 		accent,
 		title,

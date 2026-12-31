@@ -393,6 +393,27 @@ function Window.new(config)
 		}),
 	})
 
+	local logoBadge = New("Frame", {
+		Name = "LogoBadge",
+		Size = UDim2.fromOffset(28, 28),
+		Position = UDim2.new(0, 10, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		BackgroundColor3 = theme.Accent,
+		BackgroundTransparency = 0.92,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+	}, {
+		New("UICorner", {
+			CornerRadius = UDim.new(0, theme.RadiusSmall),
+		}),
+		New("UIStroke", {
+			Color = theme.Accent,
+			Transparency = 0.80,
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
+	})
+
 	local titlebar = New("Frame", {
 		Name = "Titlebar",
 		Position = UDim2.fromOffset(0, 0),
@@ -401,6 +422,7 @@ function Window.new(config)
 		BorderSizePixel = 0,
 		ZIndex = 1,
 	}, {
+		logoBadge,
 		dragArea,
 		logo,
 		titleLabel,
@@ -456,6 +478,52 @@ function Window.new(config)
 			BarPosition = UDim2.fromScale(1, 1),
 		},
 	}
+	local sheen = New("Frame", {
+		Name = "Sheen",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = theme.GlowColor,
+		BackgroundTransparency = theme.GlowTransparency,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+	}, {
+		New("UIGradient", {
+			Rotation = 90,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(0.48, 0.65),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}),
+	})
+
+	local topGlow = New("Frame", {
+		Name = "TopGlow",
+		Position = UDim2.new(0, theme.RadiusWindow, 0, 0),
+		Size = UDim2.new(1, -(theme.RadiusWindow * 2), 0, 2),
+		BackgroundColor3 = theme.Accent,
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+	}, {
+		New("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.5, 0),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}),
+	})
+
+	local titlebarDivider = New("Frame", {
+		Name = "TitlebarDivider",
+		Position = UDim2.new(0, 0, 0, titlebarHeight),
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = theme.DividerColor,
+		BackgroundTransparency = theme.DividerTransparency,
+		BorderSizePixel = 0,
+		ZIndex = 2,
+	})
+
 	local panelChildren = {
 		New("UICorner", {
 			CornerRadius = UDim.new(0, theme.RadiusWindow),
@@ -467,7 +535,10 @@ function Window.new(config)
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		}),
 		scale,
+		sheen,
+		topGlow,
 		titlebar,
+		titlebarDivider,
 		body,
 		overlayFrame,
 	}

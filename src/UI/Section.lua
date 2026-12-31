@@ -124,6 +124,12 @@ function Section.new(ctx, tab, config)
 		New("UICorner", {
 			CornerRadius = UDim.new(0, theme.RadiusCard),
 		}),
+		New("UIStroke", {
+			Color = theme.CardStrokeColor,
+			Transparency = theme.CardStrokeTransparency,
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
 		New("UIPadding", {
 			PaddingLeft = UDim.new(0, theme.SectionPadding),
 			PaddingRight = UDim.new(0, theme.SectionPadding),
