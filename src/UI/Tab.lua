@@ -13,11 +13,11 @@ local TITLE_X_ICON = 38
 local TITLE_X_PLAIN = 16
 local TITLE_RIGHT = 30
 local SIGNAL_WIDTH = 3
-local SIGNAL_HEIGHT = 18
+local SIGNAL_HEIGHT = 22
 local SPECTRUM_WIDTH = 14
 local SPECTRUM_HEIGHT = 14
 local SPECTRUM_RIGHT = 12
-local SPECTRUM_BARS = { 5, 10, 7, 12 }
+local SPECTRUM_BARS = { 6, 12, 8, 14 }
 local SCROLLBAR_THICKNESS = 4
 local SCROLLER_BOTTOM = 16
 
@@ -31,26 +31,26 @@ function Tab.new(window, config)
 		title = ""
 	end
 	title = tostring(title)
-	local iconSource = config.Icon
-	local iconId = nil
-	if iconSource ~= nil then
-		iconId = Icons.resolve(iconSource)
+	local iconSrc = config.Icon
+	local id = nil
+	if iconSrc ~= nil then
+		id = Icons.resolve(iconSrc)
 	end
 
 	local index = #window.Tabs + 1
-	local destroyed = false
-	local connections = {}
+	local dead = false
+	local conns = {}
 
-	local iconLabel = nil
-	if iconId ~= nil then
-		iconLabel = New("ImageLabel", {
+	local icon = nil
+	if id ~= nil then
+		icon = New("ImageLabel", {
 			Name = "Icon",
 			Size = UDim2.fromOffset(ICON_SIZE, ICON_SIZE),
 			Position = UDim2.new(0, ICON_X, 0.5, 0),
 			AnchorPoint = Vector2.new(0, 0.5),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
-			Image = iconId,
+			Image = id,
 			ImageColor3 = theme.TextSecondary,
 			ImageTransparency = theme.TextSecondaryTransparency,
 			ScaleType = Enum.ScaleType.Fit,
@@ -58,11 +58,11 @@ function Tab.new(window, config)
 	end
 
 	local titleX = TITLE_X_PLAIN
-	if iconLabel ~= nil then
+	if icon ~= nil then
 		titleX = TITLE_X_ICON
 	end
 
-	local titleLabel = New("TextLabel", {
+	local lbl = New("TextLabel", {
 		Name = "Title",
 		Position = UDim2.new(0, titleX, 0, 0),
 		Size = UDim2.new(1, -(titleX + TITLE_RIGHT), 1, 0),
@@ -77,7 +77,7 @@ function Tab.new(window, config)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 
-	local signal = New("Frame", {
+	local sig = New("Frame", {
 		Size = UDim2.fromOffset(SIGNAL_WIDTH, SIGNAL_HEIGHT),
 		Position = UDim2.new(0, 0, 0.5, 0),
 		AnchorPoint = Vector2.new(0, 0.5),
@@ -96,9 +96,9 @@ function Tab.new(window, config)
 		Thickness = 1,
 	})
 
-	local spectrumBars = {}
+	local sBars = {}
 	for barIndex = 1, #SPECTRUM_BARS do
-		spectrumBars[barIndex] = New("Frame", {
+		sBars[barIndex] = New("Frame", {
 			Size = UDim2.fromOffset(2, SPECTRUM_BARS[barIndex]),
 			Position = UDim2.new(0, (barIndex - 1) * 4, 1, 0),
 			AnchorPoint = Vector2.new(0, 1),
@@ -107,27 +107,42 @@ function Tab.new(window, config)
 			BorderSizePixel = 0,
 		})
 	end
-	local spectrum = New("Frame", {
+	local spec = New("Frame", {
 		Size = UDim2.fromOffset(SPECTRUM_WIDTH, SPECTRUM_HEIGHT),
 		Position = UDim2.new(1, -SPECTRUM_RIGHT, 0.5, 0),
 		AnchorPoint = Vector2.new(1, 0.5),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Visible = false,
-	}, spectrumBars)
+	}, sBars)
 
-	local buttonChildren = {
+	local indexLabel = New("TextLabel", {
+		Position = UDim2.new(1, -SPECTRUM_RIGHT, 0.5, 0),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Size = UDim2.fromOffset(18, 14),
+		BackgroundTransparency = 1,
+		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Medium),
+		TextSize = 9,
+		TextColor3 = theme.TextSecondary,
+		TextTransparency = theme.TextSecondaryTransparency,
+		Text = string.format("%02d", index),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextYAlignment = Enum.TextYAlignment.Center,
+	})
+
+	local kids = {
 		New("UICorner", {
 			CornerRadius = UDim.new(0, theme.RadiusControl),
 		}),
 		stroke,
-		signal,
+		sig,
 	}
-	if iconLabel ~= nil then
-		buttonChildren[#buttonChildren + 1] = iconLabel
+	if icon ~= nil then
+		kids[#kids + 1] = icon
 	end
-	buttonChildren[#buttonChildren + 1] = titleLabel
-	buttonChildren[#buttonChildren + 1] = spectrum
+	kids[#kids + 1] = lbl
+	kids[#kids + 1] = indexLabel
+	kids[#kids + 1] = spec
 
 	local button = New("TextButton", {
 		Name = "Button",
@@ -138,7 +153,7 @@ function Tab.new(window, config)
 		Text = "",
 		AutoButtonColor = false,
 		LayoutOrder = index,
-	}, buttonChildren)
+	}, kids)
 
 	-- ScrollingFrame UIPadding shifts children but does not shrink scale-sized
 	-- child width, so inset Content explicitly on both horizontal sides.
@@ -177,18 +192,19 @@ function Tab.new(window, config)
 		content,
 	})
 
-	local handle = {
+	local h = {
 		Window = window,
 		Title = title,
-		Icon = iconSource,
-		IconId = iconId,
+		Icon = iconSrc,
+		IconId = id,
 		Index = index,
 		LayoutOrder = index,
 		Button = button,
-		Label = titleLabel,
-		IconLabel = iconLabel,
-		Signal = signal,
-		Spectrum = spectrum,
+		Label = lbl,
+		IconLabel = icon,
+		Signal = sig,
+		Spectrum = spec,
+		IndexLabel = indexLabel,
 		Stroke = stroke,
 		Scroller = scroller,
 		Content = content,
@@ -198,47 +214,47 @@ function Tab.new(window, config)
 		_destroyed = false,
 	}
 
-	local lowPower = window.LowPower == true
+	local low = window.LowPower == true
 
-	table.insert(connections, button.MouseEnter:Connect(function()
-		if destroyed or lowPower or handle.Active then
+	table.insert(conns, button.MouseEnter:Connect(function()
+		if dead or low or h.Active then
 			return
 		end
 		button.BackgroundColor3 = theme.ControlColor
 		button.BackgroundTransparency = theme.ControlTransparency
-		signal.BackgroundTransparency = 0.55
+		sig.BackgroundTransparency = 0.45
 		stroke.Color = theme.ControlStrokeColor
 		stroke.Transparency = theme.ControlStrokeTransparency
 	end))
 
-	table.insert(connections, button.MouseLeave:Connect(function()
-		if destroyed or lowPower or handle.Active then
+	table.insert(conns, button.MouseLeave:Connect(function()
+		if dead or low or h.Active then
 			return
 		end
 		button.BackgroundTransparency = 1
-		signal.BackgroundTransparency = 1
+		sig.BackgroundTransparency = 1
 		stroke.Transparency = 1
 	end))
 
 	local function activate()
-		if destroyed then
+		if dead then
 			return
 		end
-		window:SelectTab(handle)
+		window:SelectTab(h)
 	end
 
-	table.insert(connections, button.Activated:Connect(activate))
-	local focusItem = window:_AddFocus(button, activate)
+	table.insert(conns, button.Activated:Connect(activate))
+	local fi = window:_AddFocus(button, activate)
 
-	function handle:Select()
-		if destroyed then
+	function h:Select()
+		if dead then
 			return nil
 		end
 		return self.Window:SelectTab(self)
 	end
 
-	function handle:Section(sectionConfig)
-		if destroyed then
+	function h:Section(sectionConfig)
+		if dead then
 			return nil
 		end
 		local section = Section.new(self.Window._Ctx, self, sectionConfig or {})
@@ -251,34 +267,34 @@ function Tab.new(window, config)
 		return section
 	end
 
-	function handle:Destroy()
-		if destroyed then
+	function h:Destroy()
+		if dead then
 			return
 		end
-		destroyed = true
-		handle._destroyed = true
+		dead = true
+		h._destroyed = true
 
-		for index = 1, #connections do
-			connections[index]:Disconnect()
+		for index = 1, #conns do
+			conns[index]:Disconnect()
 		end
-		table.clear(connections)
-		window:_RemoveFocus(focusItem)
+		table.clear(conns)
+		window:_RemoveFocus(fi)
 
-		local windowRef = handle.Window
-		if windowRef ~= nil then
-			local entries = windowRef.SearchEntries
+		local wr = h.Window
+		if wr ~= nil then
+			local entries = wr.SearchEntries
 			if entries ~= nil then
 				for entryIndex = #entries, 1, -1 do
 					local entry = entries[entryIndex]
-					if entry ~= nil and entry.Tab == handle then
-						windowRef:_RemoveSearchEntry(entry)
+					if entry ~= nil and entry.Tab == h then
+						wr:_RemoveSearchEntry(entry)
 					end
 				end
 			end
 
-			local tabs = windowRef.Tabs
+			local tabs = wr.Tabs
 			if tabs ~= nil then
-				local position = table.find(tabs, handle)
+				local position = table.find(tabs, h)
 				if position ~= nil then
 					table.remove(tabs, position)
 					for tabIndex = position, #tabs do
@@ -294,28 +310,28 @@ function Tab.new(window, config)
 				end
 			end
 
-			local sidebar = windowRef.Sidebar
+			local sidebar = wr.Sidebar
 			if sidebar ~= nil and sidebar.Tabs ~= nil then
-				local sidebarPosition = table.find(sidebar.Tabs, handle)
+				local sidebarPosition = table.find(sidebar.Tabs, h)
 				if sidebarPosition ~= nil then
 					table.remove(sidebar.Tabs, sidebarPosition)
 				end
 			end
 
-			if windowRef.SelectedTab == handle then
+			if wr.SelectedTab == h then
 				-- Select a remaining tab before destroying this tab's sections/scroller
-				-- so window state never points at the tab being destroyed.
-				local nextTab = windowRef.Tabs and windowRef.Tabs[1] or nil
-				if nextTab ~= nil and nextTab ~= handle and type(windowRef.SelectTab) == "function" then
-					windowRef:SelectTab(nextTab)
-					if windowRef.SelectedTab == handle then
-						windowRef.SelectedTab = nil
+				-- so window state never points at the tab being dead.
+				local nextTab = wr.Tabs and wr.Tabs[1] or nil
+				if nextTab ~= nil and nextTab ~= h and type(wr.SelectTab) == "function" then
+					wr:SelectTab(nextTab)
+					if wr.SelectedTab == h then
+						wr.SelectedTab = nil
 						if sidebar ~= nil and sidebar._destroyed ~= true and type(sidebar.SetActive) == "function" then
 							sidebar:SetActive(nil)
 						end
 					end
 				else
-					windowRef.SelectedTab = nil
+					wr.SelectedTab = nil
 					if sidebar ~= nil and sidebar._destroyed ~= true and type(sidebar.SetActive) == "function" then
 						sidebar:SetActive(nil)
 					end
@@ -323,7 +339,7 @@ function Tab.new(window, config)
 			end
 		end
 
-		local sections = handle.Sections
+		local sections = h.Sections
 		if sections ~= nil then
 			for sectionIndex = #sections, 1, -1 do
 				local section = sections[sectionIndex]
@@ -334,15 +350,15 @@ function Tab.new(window, config)
 			table.clear(sections)
 		end
 
-		if handle.Button ~= nil then
-			handle.Button:Destroy()
+		if h.Button ~= nil then
+			h.Button:Destroy()
 		end
-		if handle.Scroller ~= nil then
-			handle.Scroller:Destroy()
+		if h.Scroller ~= nil then
+			h.Scroller:Destroy()
 		end
 	end
 
-	return handle
+	return h
 end
 
 return Tab

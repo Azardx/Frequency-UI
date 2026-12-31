@@ -384,9 +384,13 @@ local tab = window:Tab({ Title = "Home", Icon = "house" })
 | `IconId` | string? | ID resolvido do ícone (ou `nil`). |
 | `Index` | number | Posição na lista de abas (1-based; recalculada ao destruir abas). |
 | `LayoutOrder` | number | Ordem de layout do botão. |
-| `Button` | TextButton | Botão na sidebar (36 px de altura; ativo = fundo `Accent` + texto/ícone `OnAccent`). Participa do foco por teclado (PC); `tab:Destroy()` remove o registro. |
+| `Button` | TextButton | Botão na sidebar (40 px de altura): vidro `Accent` + trilho + espectro quando ativo, linha limpa com hover quando inativo. Participa do foco por teclado (PC); `tab:Destroy()` remove o registro. |
 | `Label` | TextLabel | Rótulo do botão. |
 | `IconLabel` | ImageLabel? | Ícone do botão, se houver. |
+| `Signal` | Frame | Trilho de sinal à esquerda do botão (visível na aba ativa e no hover). |
+| `Spectrum` | Frame | Mini espectro de quatro barras à direita (visível na aba ativa). |
+| `IndexLabel` | TextLabel | Índice de canal `01`..`NN` à direita (visível na aba inativa; dá lugar ao espectro na ativa). |
+| `Stroke` | UIStroke | Contorno do botão (`Accent` na aba ativa). |
 | `Scroller` | ScrollingFrame | Página rolável da aba (só a aba selecionada fica visível). |
 | `Content` | Frame | Container vertical das seções (`UIListLayout`). |
 | `Active` | boolean | `true` se a aba está selecionada. |
@@ -469,7 +473,7 @@ Os construtores retornam `nil` se a seção estiver destruída ou se a fábrica 
 
 Barra lateral da janela: campo de busca, lista de abas e área de resultados da busca. É criada automaticamente por `Window.new`; não há construtor público. Acesse por `window.Sidebar` (fica `nil` após `window:Destroy()`). As abas são adicionadas quando você chama `window:Tab(config)` e estilizadas quando `window:SelectTab(tab)` é chamado.
 
-A navegação carrega o motivo de frequência da biblioteca: um cabeçalho `CHANNELS` com marca de quatro barras, aba ativa em vidro tingido pelo `Accent` (transparência 0.88), trilho de sinal à esquerda, contorno `Accent` e mini espectro de quatro barras à direita (alternando `Accent` e `GlowColor`); abas inativas ficam limpas, sem caixa, com hover sutil. O rodapé da sidebar traz um equalizador fantasma de quatro barras em `Accent`/`GlowColor` (transparência 0.93). Tudo deriva do tema, incluindo `Snow` e `Accent` customizados.
+A navegação carrega o motivo de frequência da biblioteca: o fundo da sidebar é vidro com gradiente vertical (`SidebarColor` misturado a 20% do `Accent` no topo até `SidebarColor` na base) e um fio de sinal `LiveEdge` de 2 px em `Accent` no topo; o cabeçalho `CHANNELS` usa `Accent` com marca de quatro barras; cada aba inativa mostra um índice de canal esmaecido (`01`..`NN`) à direita; a aba ativa vira um canal sintonizado — vidro `Accent` (transparência 0.84), trilho de sinal 3×22 à esquerda, contorno `Accent` (0.6) e mini espectro de quatro barras (6/12/8/14 px, alternando `Accent` e `GlowColor`) no lugar do índice. O rodapé traz um equalizador fantasma de seis barras em `Accent`/`GlowColor` (transparência 0.82). Tudo deriva do tema, incluindo `Snow` e `Accent` customizados.
 
 ### Campos
 
@@ -490,7 +494,7 @@ A navegação carrega o motivo de frequência da biblioteca: um cabeçalho `CHAN
 | Método | Retorno | Descrição |
 | --- | --- | --- |
 | `AddTab(tab)` | — | Chamado por `window:Tab`; adiciona o botão da aba à `TabList` e o handle a `Tabs`. |
-| `SetActive(activeTab)` | — | Chamado por `window:SelectTab`; marca `tab.Active` e aplica o estilo ativo/inativo de botão, rótulo, ícone, trilho de sinal, contorno e mini espectro. |
+| `SetActive(activeTab)` | — | Chamado por `window:SelectTab`; marca `tab.Active` e aplica o estilo ativo/inativo de botão, rótulo, ícone, trilho de sinal, contorno, índice de canal e mini espectro. |
 | `Destroy()` | — | Destrói a busca anexada, limpa `Tabs` e destrói `Instance`. Chamado por `window:Destroy()`. |
 
 Não há callbacks próprios. A Sidebar é destruída junto com a janela (`window:Destroy()`).

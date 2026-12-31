@@ -20,7 +20,7 @@ local TAB_LIST_GAP = 4
 function Sidebar.new(window)
 	local theme = window.Theme
 
-	local searchIcon = New("ImageLabel", {
+	local sIcon = New("ImageLabel", {
 		Name = "Icon",
 		Size = UDim2.fromOffset(SEARCH_ICON_SIZE, SEARCH_ICON_SIZE),
 		Position = UDim2.new(0, SEARCH_ICON_X, 0.5, 0),
@@ -33,7 +33,7 @@ function Sidebar.new(window)
 		ScaleType = Enum.ScaleType.Fit,
 	})
 
-	local searchBox = New("TextBox", {
+	local sBox = New("TextBox", {
 		Name = "SearchBox",
 		Position = UDim2.new(0, SEARCH_TEXT_X, 0, 0),
 		Size = UDim2.new(1, -(SEARCH_TEXT_X + SEARCH_TEXT_RIGHT), 1, 0),
@@ -51,7 +51,7 @@ function Sidebar.new(window)
 		TextYAlignment = Enum.TextYAlignment.Center,
 	})
 
-	local searchContainer = New("Frame", {
+	local sField = New("Frame", {
 		Name = "Search",
 		Position = UDim2.new(0, MARGIN, 0, MARGIN),
 		Size = UDim2.new(1, -(MARGIN * 2), 0, SEARCH_HEIGHT),
@@ -67,41 +67,42 @@ function Sidebar.new(window)
 			Transparency = theme.ControlStrokeTransparency,
 			Thickness = 1,
 		}),
-		searchIcon,
-		searchBox,
+		sIcon,
+		sBox,
 	})
 
-	local watermarkBars = {}
-	local watermarkHeights = { 22, 46, 32, 58 }
-	for barIndex = 1, 4 do
-		watermarkBars[barIndex] = New("Frame", {
-			Size = UDim2.fromOffset(10, watermarkHeights[barIndex]),
-			Position = UDim2.new(0.5, -35 + (barIndex - 1) * 20, 1, -16 - watermarkHeights[barIndex]),
+	local wBars = {}
+	local wHeights = { 22, 48, 32, 64, 38, 52 }
+	for barIndex = 1, 6 do
+		wBars[barIndex] = New("Frame", {
+			Size = UDim2.fromOffset(9, wHeights[barIndex]),
+			Position = UDim2.new(0.5, -44 + (barIndex - 1) * 16, 1, -18 - wHeights[barIndex]),
 			BackgroundColor3 = barIndex % 2 == 0 and theme.GlowColor or theme.Accent,
-			BackgroundTransparency = 0.90,
+			BackgroundTransparency = 0.82,
 			BorderSizePixel = 0,
 		})
 	end
 	local watermark = New("Frame", {
+		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, 0, 1, 0),
-		Size = UDim2.new(1, 0, 0, 80),
+		Size = UDim2.new(1, 0, 0, 96),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-	}, watermarkBars)
+	}, wBars)
 
-	local markBars = {}
-	local markHeights = { 3, 6, 4, 8 }
-	for barIndex = 1, #markHeights do
-		markBars[barIndex] = New("Frame", {
-			Size = UDim2.fromOffset(2, markHeights[barIndex]),
+	local mBars = {}
+	local mHeights = { 3, 6, 4, 8 }
+	for barIndex = 1, #mHeights do
+		mBars[barIndex] = New("Frame", {
+			Size = UDim2.fromOffset(2, mHeights[barIndex]),
 			Position = UDim2.new(0, (barIndex - 1) * 3, 1, 0),
 			AnchorPoint = Vector2.new(0, 1),
 			BackgroundColor3 = theme.Accent,
-			BackgroundTransparency = 0.35,
+			BackgroundTransparency = 0.1,
 			BorderSizePixel = 0,
 		})
 	end
-	local deckHeader = New("Frame", {
+	local deck = New("Frame", {
 		Name = "DeckHeader",
 		Position = UDim2.new(0, MARGIN, 0, DECK_HEADER_TOP),
 		Size = UDim2.new(1, -(MARGIN * 2), 0, DECK_HEADER_HEIGHT),
@@ -114,15 +115,15 @@ function Sidebar.new(window)
 			Size = UDim2.fromOffset(11, 10),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
-		}, markBars),
+		}, mBars),
 		New("TextLabel", {
 			Position = UDim2.new(0, 20, 0, 0),
 			Size = UDim2.new(0, 60, 1, 0),
 			BackgroundTransparency = 1,
 			FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Medium),
 			TextSize = 10,
-			TextColor3 = theme.TextSecondary,
-			TextTransparency = theme.TextSecondaryTransparency,
+			TextColor3 = theme.Accent,
+			TextTransparency = 0.25,
 			Text = "CHANNELS",
 			TextXAlignment = Enum.TextXAlignment.Left,
 		}),
@@ -136,13 +137,13 @@ function Sidebar.new(window)
 		}),
 	})
 
-	local listSize = UDim2.new(1, -(MARGIN * 2), 1, -(TAB_LIST_TOP + MARGIN))
-	local listPosition = UDim2.new(0, MARGIN, 0, TAB_LIST_TOP)
+	local size = UDim2.new(1, -(MARGIN * 2), 1, -(TAB_LIST_TOP + MARGIN))
+	local pos = UDim2.new(0, MARGIN, 0, TAB_LIST_TOP)
 
 	local tabList = New("Frame", {
 		Name = "TabList",
-		Position = listPosition,
-		Size = listSize,
+		Position = pos,
+		Size = size,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 	}, {
@@ -155,8 +156,8 @@ function Sidebar.new(window)
 
 	local results = New("ScrollingFrame", {
 		Name = "Results",
-		Position = listPosition,
-		Size = listSize,
+		Position = pos,
+		Size = size,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Visible = false,
@@ -171,12 +172,27 @@ function Sidebar.new(window)
 		Name = "Sidebar",
 		Position = UDim2.new(0, 0, 0, 0),
 		Size = UDim2.new(0, theme.SidebarWidth, 1, 0),
-		BackgroundColor3 = theme.SidebarColor,
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		BackgroundTransparency = theme.SidebarTransparency,
 		BorderSizePixel = 0,
 		ZIndex = 1,
 		Parent = window.Body,
 	}, {
+		New("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, theme.SidebarColor:Lerp(theme.Accent, 0.2)),
+				ColorSequenceKeypoint.new(1, theme.SidebarColor),
+			}),
+		}),
+		New("Frame", {
+			Name = "LiveEdge",
+			Size = UDim2.new(1, 0, 0, 2),
+			BackgroundColor3 = theme.Accent,
+			BackgroundTransparency = 0.5,
+			BorderSizePixel = 0,
+			ZIndex = 2,
+		}),
 		New("Frame", {
 			Name = "Divider",
 			AnchorPoint = Vector2.new(1, 0),
@@ -188,8 +204,8 @@ function Sidebar.new(window)
 			ZIndex = 2,
 		}),
 		watermark,
-		searchContainer,
-		deckHeader,
+		sField,
+		deck,
 		tabList,
 		results,
 	})
@@ -197,10 +213,10 @@ function Sidebar.new(window)
 	local sidebar = setmetatable({
 		Instance = instance,
 		Window = window,
-		SearchContainer = searchContainer,
-		SearchBox = searchBox,
-		SearchIcon = searchIcon,
-		DeckHeader = deckHeader,
+		SearchContainer = sField,
+		SearchBox = sBox,
+		SearchIcon = sIcon,
+		DeckHeader = deck,
 		TabList = tabList,
 		Results = results,
 		Tabs = {},
@@ -237,13 +253,13 @@ function Sidebar:SetActive(activeTab)
 		local button = tab.Button
 		if button ~= nil and button.Parent ~= nil then
 			button.BackgroundColor3 = theme.Accent
-			button.BackgroundTransparency = active and 0.88 or 1
+			button.BackgroundTransparency = active and 0.84 or 1
 		end
 
 		local stroke = tab.Stroke
 		if stroke ~= nil then
 			stroke.Color = active and theme.Accent or theme.ControlStrokeColor
-			stroke.Transparency = active and 0.68 or 1
+			stroke.Transparency = active and 0.6 or 1
 		end
 
 		local signal = tab.Signal
@@ -255,6 +271,11 @@ function Sidebar:SetActive(activeTab)
 		local spectrum = tab.Spectrum
 		if spectrum ~= nil then
 			spectrum.Visible = active
+		end
+
+		local indexLabel = tab.IndexLabel
+		if indexLabel ~= nil then
+			indexLabel.Visible = not active
 		end
 
 		local label = tab.Label
