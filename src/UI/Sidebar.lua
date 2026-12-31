@@ -12,9 +12,7 @@ local SEARCH_ICON_SIZE = 14
 local SEARCH_ICON_X = 10
 local SEARCH_TEXT_X = 30
 local SEARCH_TEXT_RIGHT = 8
-local DECK_HEADER_TOP = 52
-local DECK_HEADER_HEIGHT = 14
-local TAB_LIST_TOP = 74
+local TAB_LIST_TOP = 52
 local TAB_LIST_GAP = 4
 
 function Sidebar.new(window)
@@ -90,53 +88,6 @@ function Sidebar.new(window)
 		BorderSizePixel = 0,
 	}, wBars)
 
-	local mBars = {}
-	local mHeights = { 3, 6, 4, 8 }
-	for barIndex = 1, #mHeights do
-		mBars[barIndex] = New("Frame", {
-			Size = UDim2.fromOffset(2, mHeights[barIndex]),
-			Position = UDim2.new(0, (barIndex - 1) * 3, 1, 0),
-			AnchorPoint = Vector2.new(0, 1),
-			BackgroundColor3 = theme.Accent,
-			BackgroundTransparency = 0.1,
-			BorderSizePixel = 0,
-		})
-	end
-	local deck = New("Frame", {
-		Name = "DeckHeader",
-		Position = UDim2.new(0, MARGIN, 0, DECK_HEADER_TOP),
-		Size = UDim2.new(1, -(MARGIN * 2), 0, DECK_HEADER_HEIGHT),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-	}, {
-		New("Frame", {
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 4, 0.5, 0),
-			Size = UDim2.fromOffset(11, 10),
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-		}, mBars),
-		New("TextLabel", {
-			Position = UDim2.new(0, 20, 0, 0),
-			Size = UDim2.new(0, 60, 1, 0),
-			BackgroundTransparency = 1,
-			FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Medium),
-			TextSize = 10,
-			TextColor3 = theme.Accent,
-			TextTransparency = 0.25,
-			Text = "CHANNELS",
-			TextXAlignment = Enum.TextXAlignment.Left,
-		}),
-		New("Frame", {
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 86, 0.5, 0),
-			Size = UDim2.new(1, -90, 0, 1),
-			BackgroundColor3 = theme.DividerColor,
-			BackgroundTransparency = theme.DividerTransparency,
-			BorderSizePixel = 0,
-		}),
-	})
-
 	local size = UDim2.new(1, -(MARGIN * 2), 1, -(TAB_LIST_TOP + MARGIN))
 	local pos = UDim2.new(0, MARGIN, 0, TAB_LIST_TOP)
 
@@ -173,7 +124,7 @@ function Sidebar.new(window)
 		Position = UDim2.new(0, 0, 0, 0),
 		Size = UDim2.new(0, theme.SidebarWidth, 1, 0),
 		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = theme.SidebarTransparency,
+		BackgroundTransparency = 0.86,
 		BorderSizePixel = 0,
 		ZIndex = 1,
 		Parent = window.Body,
@@ -181,8 +132,8 @@ function Sidebar.new(window)
 		New("UIGradient", {
 			Rotation = 90,
 			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, theme.SidebarColor:Lerp(theme.Accent, 0.2)),
-				ColorSequenceKeypoint.new(1, theme.SidebarColor),
+				ColorSequenceKeypoint.new(0, theme.Accent),
+				ColorSequenceKeypoint.new(1, theme.SidebarColor:Lerp(theme.Accent, 0.55)),
 			}),
 		}),
 		New("Frame", {
@@ -205,7 +156,6 @@ function Sidebar.new(window)
 		}),
 		watermark,
 		sField,
-		deck,
 		tabList,
 		results,
 	})
@@ -216,7 +166,6 @@ function Sidebar.new(window)
 		SearchContainer = sField,
 		SearchBox = sBox,
 		SearchIcon = sIcon,
-		DeckHeader = deck,
 		TabList = tabList,
 		Results = results,
 		Tabs = {},
