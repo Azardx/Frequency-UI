@@ -38,7 +38,11 @@ local function parseHex(text)
 	local trimmed = Util.trim(text)
 	local hex = string.match(trimmed, "^#?(%x%x%x%x%x%x)$")
 	if hex == nil then
-		return nil
+		local short = string.match(trimmed, "^#?(%x%x%x)$")
+		if short == nil then
+			return nil
+		end
+		hex = string.sub(short, 1, 1):rep(2) .. string.sub(short, 2, 2):rep(2) .. string.sub(short, 3, 3):rep(2)
 	end
 	local r = tonumber(string.sub(hex, 1, 2), 16)
 	local g = tonumber(string.sub(hex, 3, 4), 16)
@@ -47,6 +51,57 @@ local function parseHex(text)
 		return nil
 	end
 	return Color3.fromRGB(r, g, b)
+end
+
+local function hsvToColor(h, s, v)
+	if h ~= h or s ~= s or v ~= v or h == math.huge or h == -math.huge or s == math.huge or s == -math.huge or v == math.huge or v == -math.huge then
+		return nil
+	end
+	s = Util.clamp(s, 0, 1)
+	v = Util.clamp(v, 0, 1)
+	local sector = (h % 360) / 60
+	local chroma = v * s
+	local x = chroma * (1 - math.abs(sector % 2 - 1))
+	local r, g, b = 0, 0, chroma
+	if sector < 1 then
+		r, g, b = chroma, x, 0
+	elseif sector < 2 then
+		r, g, b = x, chroma, 0
+	elseif sector < 3 then
+		r, g, b = 0, chroma, x
+	elseif sector < 4 then
+		r, g, b = 0, x, chroma
+	elseif sector < 5 then
+		r, g, b = x, 0, chroma
+	else
+		r, g, b = chroma, 0, x
+	end
+	local m = v - chroma
+	return Color3.new(r + m, g + m, b + m)
+end
+
+local function parseColor(text)
+	local hex = parseHex(text)
+	if hex ~= nil then
+		return hex
+	end
+	if type(text) ~= "string" then
+		return nil
+	end
+	local trimmed = Util.trim(text)
+	local r, g, b = string.match(trimmed, "^[Rr][Gg][Bb]%s*%(%s*(%d+)%s*,%s*(%d+)%s*,%s*(%d+)%s*%)$")
+	if r ~= nil then
+		r, g, b = tonumber(r), tonumber(g), tonumber(b)
+		if r == nil or g == nil or b == nil or r > 255 or g > 255 or b > 255 then
+			return nil
+		end
+		return Color3.fromRGB(r, g, b)
+	end
+	local h, s, v = string.match(trimmed, "^[Hh][Ss][Vv]%s*%(%s*([%d%.%-]+)%s*,%s*([%d%.%-]+)%s*,%s*([%d%.%-]+)%s*%)$")
+	if h ~= nil then
+		return hsvToColor(tonumber(h), tonumber(s), tonumber(v))
+	end
+	return nil
 end
 
 local ColorPicker = function(ctx, config)
@@ -269,7 +324,7 @@ local ColorPicker = function(ctx, config)
 		if box == nil then
 			return
 		end
-		local color = parseHex(box.Text)
+		local color = parseColor(box.Text)
 		if color == nil then
 			box.Text = colorToHex(currentColor())
 			return

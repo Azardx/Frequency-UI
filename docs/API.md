@@ -1033,6 +1033,60 @@ Créditos: Lucide (ISC) — asset IDs de `Footagesus/Icons` (MIT).
 
 ---
 
+## Recursos estendidos (opcionais)
+
+Todos os recursos abaixo são opcionais e lazy: uma janela que não os usa não paga custo de criação, conexões ou listeners.
+
+### Config: versão, exportação e importação
+
+- O formato atual grava `version = 2`; arquivos `version = 1` (ou sem versão) são aceitos e migrados identicamente na leitura. Versões desconhecidas/inválidas retornam falha.
+- `Config.encodeText(flags, configs)` → string JSON ou `nil` em erro (tabela circular etc.).
+- `Config.decodeText(text)` → `flags, configs` ou `nil` para JSON inválido/versão não suportada.
+- `config:Export()` → JSON versionado do estado atual; `config:Import(text)` → valida e substitui flags/configs (retorna `bool`).
+- Em `Window`: `window:ExportConfig()` inclui flags atuais e todos os configs nomeados; `window:ImportConfig(text, options?)` aceita `{ Flags = boolean, Configs = boolean }` (ambos `true` por padrão), retorna `false` para dados inválidos, e não dispara callbacks de interação. `LoadConfig` e `ImportConfig` limpam o histórico de Undo quando ele está ativo.
+
+### Motion
+
+`Motion.list()` → `{ "Default", "Fast", "Slow", "Instant" }`. `Motion.preset(name, { Scale?, Duration?, Disabled?, EasingStyle?, EasingDirection? })` registra/consulta um preset; `Motion.new(lowPower, preset)`, `motion:SetPreset(preset)`, `motion:Tween(instance, duration, props, easingStyle?, easingDirection?)`. Em `Window`: `config.Motion` (nome ou tabela) e `window:SetMotion(preset)` (retorna a janela). `LowPower`, `Disabled` ou duração zero aplicam as propriedades diretamente.
+
+### Undo/Redo e Store
+
+`Store:EnableHistory(limit?)` (padrão 50, faixa 1..500), `DisableHistory()`, `ClearHistory()`, `CanUndo()`, `CanRedo()`, `Undo()`, `Redo()`. Registra alterações efetivas de `Set` (inclusive tombstones de `nil`); escritas iguais (deepEqual) não são registradas, como já era o contrato do Store. `Undo`/`Redo` usam o mesmo caminho de eventos do Store (OnFlag/OnChanged), mas não executam os `Callback` de interação dos componentes. Na janela: `window:EnableUndo(limit?)`, `DisableUndo()`, `Undo()`, `Redo()`, `CanUndo()`, `CanRedo()`; `config.Undo` (número ou `true`) ativa na criação.
+
+### Command Palette
+
+`window:RegisterCommand({ Title, Desc?, Icon?, Run })` → handle `{ Remove() }`. `window:OpenCommandPalette()`, `CloseCommandPalette()`, `ToggleCommandPalette()`, `IsCommandPaletteOpen()`, `EnableCommandPalette(key?)`, `DisableCommandPalette()`. Em `CreateWindow`, `CommandPalette = "K"` (ou `true`, ou `false`) habilita o atalho `Ctrl + tecla` (padrão `Ctrl+K`). A interface é criada no primeiro uso e lista comandos registrados, abas, entradas de busca (seções/componentes) e configs salvas; navegação com Up/Down, Enter executa, Esc fecha.
+
+### Context Menu
+
+`window:CreateContextMenu({ Items = { { Title, Desc?, Icon?, Disabled?, Callback? } } })` → menu com `Open(x?, y?)`, `Close()`, `IsOpen()`, `SetItems(config)`, `SetOpen(aberto)`, `Destroy()`. Itens também podem ser passados como array direto; `OnClick` é aceito como sinônimo de `Callback`. `window:BindContextMenu(instance, config)` → `{ Menu, Open, Close, Destroy }`, abrindo com botão direito (`MouseButton2`). A interface é criada sob demanda e usa o Layer global com scrim (clique fora fecha) e teclado (Up/Down/Enter/Esc).
+
+### Resize, dock e bounds
+
+`config.Resizable = true` (ou `window:SetResizable(bool)`) cria uma alça 18×18 no canto inferior direito; o arrasto atualiza o tamanho base (mínimo 320×220, máximo 4096×4096) e faz snap de bordas ao soltar. `config.RememberBounds = true` persiste `{ x, y, w, h }` normalizados na flag interna `_freq_bounds` e restaura na criação seguinte.
+
+- `window:GetBounds()` → `x, y, w, h` em pixels do viewport (ou `nil` sem câmera).
+- `window:SetBounds(x, y, w, h)` → `bool`; valida números finitos, aplica clamp e persiste se `RememberBounds`.
+- `window:Dock(zone)` → `bool`; `"Left"`, `"Right"`, `"Top"`, `"Bottom"`, `"Full"`, `"Center"` (qualquer outro valor centraliza); usa margem 8 e gap 4.
+
+### Componentes
+
+- **Slider:** `Input = true` transforma o rótulo de valor em um `TextBox` editável (aceita vírgula ou ponto decimal, aplica snap Min/Max/Step no `FocusLost`; valor inválido restaura o atual). `Get`, `Set`, `GetDisabled`, `SetDisabled`, `OnChanged`, `Destroy` inalterados.
+- **Input:** novas opções `Validate(text)` (retorna truthy ou `false, mensagem`), `Pattern` (padrão Lua; ancorado com `^...$` se não tiver âncoras), `MaxLength` (inteiro > 0) e `ErrorMessage` (padrão de `Locale.invalidValue`). No `FocusLost` inválido não faz commit, exibe erro inline e aumenta a linha em 14 px; valor válido limpa o erro. Handle adiciona `Box`, `ErrorLabel`, `Validate()` (`bool`), `SetError(msg?)`, `GetError()`. `Set` programático continua sem callback e limpa erro.
+- **Dropdown:** `Searchable = true` cria campo de busca no topo do popover, filtra por título/descrição (case-insensitive), recalcula alturas/CanvasSize e habilita Up/Down/Enter/Escape com o popover aberto (respeitando `KeyCapture`). `Actions = true` (padrão em multi) adiciona botões `Select all`/`Clear` para os itens visíveis; `Actions = false` desliga. Textos vêm de `Locale`. API existente preservada.
+- **ColorPicker:** o campo de hex aceita `#RGB`, `#RRGGBB`, `rgb(r,g,b)` (0..255) e `hsv(h,s,v)` (h em graus, s/v em 0..1); a exibição continua em hex. A conversão HSV usa o modelo padrão de setores; valores s/v são limitados a 0..1.
+
+### Notify, Locale, Strict e Stats
+
+- `Notify` mantém histórico limitado a 100 entradas com `Id`, `Title`, `Content`, `Type`, `Timestamp` e `Dismissed`. APIs em `Frequency`: `GetNotifications()` (cópias), `RemoveNotification(id)`, `ClearNotifications()`. `Notify.history()`, `Notify.remove(id)`, `Notify.clear()` também existem no módulo interno. Não há painel visual de central de notificações nesta versão.
+- `Locale`: registro opcional com `Frequency.RegisterLocale(code, strings)`, `Frequency.SetLocale(code)`, `Frequency.GetLocale()`; módulo `Core.Locale` expõe `register`, `set`, `get`, `list`, `t(key, fallback?)`. Inglês é o padrão e fallback; chaves usadas incluem busca, navegação, botões de dropdown, validação e títulos da Command Palette. Elementos já criados não são retraduzidos.
+- `Strict`: `Frequency.SetStrict(bool)` liga `Util.checkKeys`, que emite `warn("[Frequency] Strict: unknown option ...")` para chaves desconhecidas. Nesta versão valida `Slider`, `Input` e `Dropdown`; o comportamento padrão (desligado) não muda.
+- `Frequency.Stats()` → `{ Windows, Open, Tabs, Components, Connections, Notifications }` calculado sob demanda (sem coleta contínua). `Components` conta componentes vivos via `window._compCount`; `Connections` é a soma de `#window._connections`; `Notifications` é o tamanho do histórico.
+
+### Limitações conhecidas desta versão
+
+Não foram implementados: Runtime Theme Editor (exigiria sistema de re-render/rebind de cores em todos os componentes já criados), listas virtualizadas, UI Inspector visual, docking completo com múltiplas janelas/minimizar/maximizar, e controles separados de RGB/HSV no ColorPicker (apenas entrada textual por enquanto).
+
 ## Temas e tokens
 
 Temas disponíveis: **`Carbon`** (escuro, padrão) e **`Snow`** (claro). O tema (e o `Accent` opcional) é fixado em `CreateWindow`; não há troca em runtime. Nome desconhecido emite `warn` e cai para `Carbon`.
@@ -1189,7 +1243,7 @@ Exemplo ilustrativo (o arquivo real é gravado compacto, sem quebras de linha ne
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "flags": {
     "esp": true,
     "range": 200,
@@ -1206,7 +1260,7 @@ Exemplo ilustrativo (o arquivo real é gravado compacto, sem quebras de linha ne
 
 | Campo | Descrição |
 | --- | --- |
-| `version` | Sempre `1`. Não é validado na leitura. |
+| `version` | Gravado como `2`; leitura aceita `1` ou ausente (migração identidade) e rejeita versões inválidas ou maiores que `2`. |
 | `flags` | Mapa `nome → valor` de todas as flags do store no momento da gravação. |
 | `configs` | Mapa `nome → snapshot` criado por `window:SaveConfig(name)`. |
 

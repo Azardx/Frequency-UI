@@ -281,8 +281,25 @@ function Section:_Add(name, config)
 		bodyPad.PaddingTop = UDim.new(0, 8)
 	end
 
+	local window = self.Window
+	if window ~= nil then
+		window._compCount = (window._compCount or 0) + 1
+		if type(handle.Destroy) == "function" then
+			local innerDestroy = handle.Destroy
+			local counted = true
+			handle.Destroy = function(selfArg, ...)
+				if counted then
+					counted = false
+					if window ~= nil then
+						window._compCount = math.max(0, (window._compCount or 1) - 1)
+					end
+				end
+				return innerDestroy(selfArg, ...)
+			end
+		end
+	end
+
 	if type(title) == "string" then
-		local window = self.Window
 		if window ~= nil and type(window._AddSearchEntry) == "function" then
 			local entry = {
 				Title = title,

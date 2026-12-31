@@ -3,6 +3,13 @@ local Util = require("Core.Util")
 
 local Config = {}
 Config.__index = Config
+Config.VERSION = 2
+
+local MIGRATIONS = {
+	[1] = function(root)
+		return root
+	end,
+}
 
 local function isFinite(value)
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
@@ -63,11 +70,33 @@ local function decodeValue(value)
 	return false, nil
 end
 
+local function migrate(root)
+	if type(root) ~= "table" then
+		return nil
+	end
+	local version = root.version
+	if version == nil then
+		version = 1
+	end
+	if type(version) ~= "number" or version ~= math.floor(version) or version < 1 or version > Config.VERSION then
+		return nil
+	end
+	while version < Config.VERSION do
+		local step = MIGRATIONS[version]
+		if step ~= nil then
+			root = step(root) or root
+		end
+		version = version + 1
+	end
+	return root
+end
+
 local function decodeRoot(root)
 	local flags = {}
 	local configs = {}
-	if type(root) ~= "table" then
-		return flags, configs
+	root = migrate(root)
+	if root == nil then
+		return flags, configs, false
 	end
 	if type(root.flags) == "table" then
 		for key, value in pairs(root.flags) do
@@ -86,6 +115,37 @@ local function decodeRoot(root)
 				end
 			end
 		end
+	end
+	return flags, configs, true
+end
+
+local function encodeRoot(flags, configs)
+	return JSON.encode({
+		version = Config.VERSION,
+		flags = encodeValue(flags or {}, {}),
+		configs = encodeValue(configs or {}, {}),
+	})
+end
+
+function Config.encodeText(flags, configs)
+	local ok, content = pcall(encodeRoot, flags, configs)
+	if ok and type(content) == "string" then
+		return content
+	end
+	return nil
+end
+
+function Config.decodeText(text)
+	if type(text) ~= "string" then
+		return nil
+	end
+	local ok, root = pcall(JSON.decode, text)
+	if not ok or type(root) ~= "table" then
+		return nil
+	end
+	local flags, configs, valid = decodeRoot(root)
+	if not valid then
+		return nil
 	end
 	return flags, configs
 end
@@ -109,9 +169,9 @@ function Config.new(opts)
 	if path ~= nil and self._read ~= nil then
 		local ok, content = pcall(self._read, path)
 		if ok and type(content) == "string" then
-			local root = JSON.decode(content)
-			if type(root) == "table" then
-				self._flags, self._configs = decodeRoot(root)
+			local decodedFlags, decodedConfigs = Config.decodeText(content)
+			if decodedFlags ~= nil then
+				self._flags, self._configs = decodedFlags, decodedConfigs
 			end
 		end
 	end
@@ -172,18 +232,26 @@ function Config:DeleteConfig(name)
 	return true
 end
 
+function Config:Export()
+	return Config.encodeText(self._flags, self._configs)
+end
+
+function Config:Import(text)
+	local flags, configs = Config.decodeText(text)
+	if flags == nil then
+		return false
+	end
+	self._flags = Util.deepCopy(flags)
+	self._configs = Util.deepCopy(configs)
+	return true
+end
+
 function Config:Persist()
 	if self.path == nil or self._write == nil then
 		return false
 	end
-	local encodeOk, content = pcall(function()
-		return JSON.encode({
-			version = 1,
-			flags = encodeValue(self._flags, {}),
-			configs = encodeValue(self._configs, {}),
-		})
-	end)
-	if not encodeOk or type(content) ~= "string" then
+	local content = Config.encodeText(self._flags, self._configs)
+	if type(content) ~= "string" then
 		return false
 	end
 	local writeOk, written = pcall(self._write, self.path, content)

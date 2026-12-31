@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $RequirePattern = [regex]'require\("([\w\.]+)"\)'
-$DistSizeLimit = 180000
+$DistSizeLimit = 200000
 
 function Get-FullPath([string]$RelativePath) {
 	return [System.IO.Path]::Combine($Root, $RelativePath.Replace("/", "\"))
@@ -117,13 +117,18 @@ function Test-CanEndExpression([string]$Prev, [string]$PrevKind) {
 	return $false
 }
 
+$GlobalNames = New-Object 'System.Collections.Hashtable' ([System.StringComparer]::Ordinal)
+foreach ($name in @("and","break","do","else","elseif","end","false","for","function","if","in","local","nil","not","or","repeat","return","then","true","until","while","continue","goto","game","workspace","script","Enum","Instance","Color3","UDim","UDim2","Vector2","Vector3","Font","TweenInfo","ColorSequence","NumberSequence","ColorSequenceKeypoint","NumberSequenceKeypoint","task","warn","require","typeof","tostring","tonumber","pcall","xpcall","setmetatable","getmetatable","pairs","ipairs","next","select","type","string","table","math","os","coroutine","debug","utf8","bit32","buffer","vector","print","error","assert","rawget","rawset","rawequal","rawlen","unpack","loadstring","_G","shared","self")) {
+	$GlobalNames[$name] = $true
+}
+
 function ConvertTo-MinifiedLuau([string]$Source) {
 	$tokens = $TokenPattern.Matches($Source)
-	$sb = New-Object System.Text.StringBuilder($Source.Length)
+	$texts = New-Object 'System.Collections.Generic.List[string]'
+	$kinds = New-Object 'System.Collections.Generic.List[int]'
+	$newlines = New-Object 'System.Collections.Generic.List[bool]'
+	$allIds = New-Object 'System.Collections.Hashtable' ([System.StringComparer]::Ordinal)
 	$pos = 0
-	$prev = $null
-	$prevCanEnd = $false
-	$prevIsNumber = $false
 	$pendingNewline = $false
 	foreach ($m in $tokens) {
 		if ($m.Index -ne $pos) {
@@ -131,25 +136,130 @@ function ConvertTo-MinifiedLuau([string]$Source) {
 		}
 		$pos = $m.Index + $m.Length
 		$tok = $m.Value
-		if ($m.Groups["ws"].Success) {
+		if ($m.Groups["ws"].Success -or $m.Groups["lcomment"].Success) {
 			if ($tok.IndexOf("`n") -ge 0) {
 				$pendingNewline = $true
 			}
 			continue
 		}
-		if ($m.Groups["lcomment"].Success) {
-			if ($tok.IndexOf("`n") -ge 0) {
-				$pendingNewline = $true
-			}
-			continue
+		$kind = 0
+		if ($m.Groups["str"].Success -or $m.Groups["longstr"].Success -or $m.Groups["bt"].Success) {
+			$kind = 1
+		} elseif ($m.Groups["num"].Success) {
+			$kind = 2
+		} elseif ($m.Groups["id"].Success) {
+			$kind = 3
+			$allIds[$tok] = $true
 		}
-		$isString = $m.Groups["str"].Success -or $m.Groups["longstr"].Success -or $m.Groups["bt"].Success
-		$isNumber = $m.Groups["num"].Success
-		$kind = if ($isString) { "str" } elseif ($isNumber) { "num" } elseif ($m.Groups["id"].Success) { "id" } else { "op" }
+		$texts.Add($tok)
+		$kinds.Add($kind)
+		$newlines.Add($pendingNewline)
+		$pendingNewline = $false
+	}
+	if ($pos -ne $Source.Length) {
+		throw "Minifier: unrecognized character at offset $pos"
+	}
+
+	$stack = New-Object 'System.Collections.Generic.List[string]'
+	$skip = New-Object 'System.Collections.Generic.List[bool]'
+	$counts = New-Object 'System.Collections.Hashtable' ([System.StringComparer]::Ordinal)
+	$pendingDo = 0
+	$count = $texts.Count
+	for ($i = 0; $i -lt $count; $i++) {
+		$tok = $texts[$i]
+		$kind = $kinds[$i]
+		$skipThis = $false
+		if ($kind -eq 3) {
+			$prev = if ($i -gt 0) { $texts[$i - 1] } else { "" }
+			$next = if ($i + 1 -lt $count) { $texts[$i + 1] } else { "" }
+			$isField = ($prev -eq "." -or $prev -eq ":" -or $prev -eq "::")
+			$isLabel = ($next -eq "::")
+			$isTableKey = $false
+			if ($next -eq "=" -and ($prev -eq "{" -or $prev -eq "," -or $prev -eq ";") -and $stack.Count -gt 0 -and $stack[$stack.Count - 1] -eq "T") {
+				$isTableKey = $true
+			}
+			$shortName = ($tok.Length -lt 4 -or $tok.StartsWith("_"))
+			if ($isField -or $isLabel -or $isTableKey -or $shortName -or $GlobalNames.ContainsKey($tok)) {
+				$skipThis = $true
+			}
+		} else {
+			$skipThis = $true
+		}
+		$skip.Add($skipThis)
+		if (-not $skipThis) {
+			$counts[$tok] = [int]$counts[$tok] + 1
+		}
+		switch ($tok) {
+			"{" { $stack.Add("T") }
+			"}" { if ($stack.Count -gt 0 -and $stack[$stack.Count - 1] -eq "T") { $stack.RemoveAt($stack.Count - 1) } }
+			"(" { $stack.Add("P") }
+			")" { if ($stack.Count -gt 0 -and $stack[$stack.Count - 1] -eq "P") { $stack.RemoveAt($stack.Count - 1) } }
+			"[" { $stack.Add("K") }
+			"]" { if ($stack.Count -gt 0 -and $stack[$stack.Count - 1] -eq "K") { $stack.RemoveAt($stack.Count - 1) } }
+			"function" { $stack.Add("B") }
+			"if" { $stack.Add("B") }
+			"for" { $stack.Add("B"); $pendingDo++ }
+			"while" { $stack.Add("B"); $pendingDo++ }
+			"repeat" { $stack.Add("B") }
+			"do" {
+				if ($pendingDo -gt 0) {
+					$pendingDo--
+				} else {
+					$stack.Add("B")
+				}
+			}
+			"end" { if ($stack.Count -gt 0 -and $stack[$stack.Count - 1] -eq "B") { $stack.RemoveAt($stack.Count - 1) } }
+			"until" { if ($stack.Count -gt 0 -and $stack[$stack.Count - 1] -eq "B") { $stack.RemoveAt($stack.Count - 1) } }
+		}
+	}
+
+	$candidates = @()
+	foreach ($name in $counts.Keys) {
+		$c = [int]$counts[$name]
+		$save = $c * ($name.Length - 2)
+		if ($c -ge 2 -and $save -ge 8) {
+			$candidates += [PSCustomObject]@{ Name = $name; Save = $save }
+		}
+	}
+	$candidates = @($candidates | Sort-Object -Property @{ Expression = "Save"; Descending = $true }, @{ Expression = "Name"; Descending = $false })
+	$aliasPool = New-Object 'System.Collections.Generic.List[string]'
+	$letters = "abcdefghijklmnopqrstuvwxyz"
+	for ($a = 0; $a -lt 26; $a++) {
+		for ($b = 0; $b -lt 26; $b++) {
+			$cand = [string]$letters[$a] + [string]$letters[$b]
+			if (-not $allIds.ContainsKey($cand) -and -not $GlobalNames.ContainsKey($cand)) {
+				$aliasPool.Add($cand)
+			}
+		}
+	}
+	$renames = New-Object 'System.Collections.Hashtable' ([System.StringComparer]::Ordinal)
+	$aliasIndex = 0
+	foreach ($entry in $candidates) {
+		if ($aliasIndex -ge $aliasPool.Count) {
+			break
+		}
+		$renames[$entry.Name] = $aliasPool[$aliasIndex]
+		$aliasIndex++
+	}
+
+	$sb = New-Object System.Text.StringBuilder($Source.Length)
+	$prev = $null
+	$prevCanEnd = $false
+	$prevIsNumber = $false
+	for ($i = 0; $i -lt $count; $i++) {
+		$tok = $texts[$i]
+		$kind = $kinds[$i]
+		if ($kind -eq 3 -and -not $skip[$i] -and $renames.ContainsKey($tok)) {
+			$tok = $renames[$tok]
+		}
+		$kindName = "op"
+		if ($kind -eq 1) { $kindName = "str" } elseif ($kind -eq 2) { $kindName = "num" } elseif ($kind -eq 3) { $kindName = "id" }
+		$isString = ($kind -eq 1)
+		$isNumber = ($kind -eq 2)
 		if ($null -ne $prev) {
 			$first = [int]$tok[0]
 			$startsExpressionCarrier = ($first -eq 40 -or $first -eq 91 -or $first -eq 123 -or $isString)
-			if ($pendingNewline -and $startsExpressionCarrier -and $prevCanEnd) {
+			if ($newlines[$i] -and $startsExpressionCarrier -and $prevCanEnd) {
 				[void]$sb.Append("`n")
 			} elseif (Test-NeedsSeparator $prev $prevIsNumber $tok) {
 				[void]$sb.Append(" ")
@@ -157,12 +267,8 @@ function ConvertTo-MinifiedLuau([string]$Source) {
 		}
 		[void]$sb.Append($tok)
 		$prev = $tok
-		$prevCanEnd = Test-CanEndExpression $tok $kind
+		$prevCanEnd = Test-CanEndExpression $tok $kindName
 		$prevIsNumber = $isNumber
-		$pendingNewline = $false
-	}
-	if ($pos -ne $Source.Length) {
-		throw "Minifier: unrecognized character at offset $pos"
 	}
 	return $sb.ToString()
 }

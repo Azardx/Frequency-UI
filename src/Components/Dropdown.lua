@@ -2,7 +2,9 @@
 local New = require("Core.New")
 local State = require("Core.State")
 local Util = require("Core.Util")
+local Locale = require("Core.Locale")
 local Icons = require("Core.Icons")
+local KeyCapture = require("Core.KeyCapture")
 local Row = require("UI.Row")
 
 local CONTROL_WIDTH = 170
@@ -84,11 +86,18 @@ end
 
 local Dropdown = function(ctx, config)
 	config = config or {}
+	Util.checkKeys("Dropdown", config, {
+		Title = true, Desc = true, Values = true, Multi = true, Default = true,
+		Flag = true, Disabled = true, Callback = true, Searchable = true, Actions = true,
+	})
 	local theme = ctx.Theme
 	local multi = config.Multi == true
+	local searchable = config.Searchable == true
+	local actionsEnabled = multi and config.Actions ~= false
 	local callback = config.Callback
 	local lowPower = ctx.LowPower == true or (ctx.Window ~= nil and ctx.Window.LowPower == true)
 	local disabled = config.Disabled == true
+	local uis = game:GetService("UserInputService")
 
 	local items = normalizeValues(config.Values)
 
@@ -153,15 +162,15 @@ local Dropdown = function(ctx, config)
 			local selected = state:Get()
 			local count = type(selected) == "table" and #selected or 0
 			if count > 0 then
-				label.Text = tostring(count) .. " selected"
+				label.Text = string.format(Locale.t("selectedCount", "%d selected"), count)
 			else
-				label.Text = "Select…"
+				label.Text = Locale.t("select", "Select…")
 			end
 			return
 		end
 		local value = state:Get()
 		if value == nil then
-			label.Text = "Select…"
+			label.Text = Locale.t("select", "Select…")
 			return
 		end
 		local title = nil
@@ -171,7 +180,7 @@ local Dropdown = function(ctx, config)
 				break
 			end
 		end
-		label.Text = title ~= nil and title or "Select…"
+		label.Text = title ~= nil and title or Locale.t("select", "Select…")
 	end
 
 	local function syncIndicators()
@@ -196,6 +205,16 @@ local Dropdown = function(ctx, config)
 		if popover == record then
 			popover = nil
 		end
+		if record.KeyConn ~= nil then
+			record.KeyConn:Disconnect()
+			record.KeyConn = nil
+		end
+		if record.Connections ~= nil then
+			for index = 1, #record.Connections do
+				record.Connections[index]:Disconnect()
+			end
+			table.clear(record.Connections)
+		end
 		record.Handle = nil
 		record.Rows = nil
 		local content = record.Content
@@ -219,7 +238,19 @@ local Dropdown = function(ctx, config)
 		end
 	end
 
-	local function onItemActivated(item, indicator)
+	local function commitSelection(nextSelection, forceClose)
+		local changed = state:Set(nextSelection)
+		syncIndicators()
+		if changed and callback ~= nil then
+			Util.safeCall(callback, currentValue())
+		end
+		if forceClose then
+			closePopover()
+		end
+		return changed
+	end
+
+	local function activateItem(item)
 		if destroyed or disabled then
 			return
 		end
@@ -241,43 +272,42 @@ local Dropdown = function(ctx, config)
 			if not removed then
 				table.insert(nextList, item.Value)
 			end
-			local nextSelection = normalizeSelection(items, nextList)
-			local changed = state:Set(nextSelection)
-			if indicator ~= nil and not destroyed then
-				indicator.Visible = isSelected(item.Value)
-			end
-			if changed and callback ~= nil then
-				Util.safeCall(callback, currentValue())
-			end
+			commitSelection(normalizeSelection(items, nextList), false)
 		else
-			local changed = state:Set(item.Value)
-			closePopover()
-			if changed and callback ~= nil then
-				Util.safeCall(callback, currentValue())
+			commitSelection(item.Value, true)
+		end
+	end
+
+	local function rowsMatching(rows, query)
+		local visible = {}
+		if query == nil or query == "" then
+			for index = 1, #rows do
+				table.insert(visible, index)
+			end
+			return visible
+		end
+		local lower = string.lower(query)
+		for index = 1, #rows do
+			local entry = rows[index]
+			if string.find(entry.TitleLower, lower, 1, true) or (entry.DescLower ~= "" and string.find(entry.DescLower, lower, 1, true)) then
+				table.insert(visible, index)
 			end
 		end
+		return visible
 	end
 
 	local function buildPopover()
 		local totalHeight = 0
-		local heights = {}
-		for index = 1, #items do
-			local item = items[index]
-			local tall = item.Desc ~= nil or item.Icon ~= nil
-			local height = tall and 46 or 34
-			heights[index] = height
-			totalHeight = totalHeight + height
-		end
-
-		local checkId = Icons.resolve("check")
 		local rowButtons = {}
 		local rowRecords = {}
-		local offset = 0
 
 		for index = 1, #items do
 			local item = items[index]
-			local height = heights[index]
 			local hasDesc = item.Desc ~= nil
+			local tall = hasDesc or item.Icon ~= nil
+			local height = tall and 46 or 34
+
+			local checkId = Icons.resolve("check")
 			local iconId = nil
 			if item.Icon ~= nil then
 				iconId = Icons.resolve(item.Icon)
@@ -366,7 +396,7 @@ local Dropdown = function(ctx, config)
 			local rowButton = New("TextButton", {
 				Name = "Item",
 				Size = UDim2.new(1, 0, 0, height),
-				Position = UDim2.fromOffset(0, offset),
+				Position = UDim2.fromOffset(0, totalHeight),
 				BackgroundColor3 = theme.ControlColor,
 				BackgroundTransparency = theme.ControlTransparency,
 				BorderSizePixel = 0,
@@ -374,8 +404,21 @@ local Dropdown = function(ctx, config)
 				Text = "",
 			}, children)
 
+			local entry = {
+				Button = rowButton,
+				Indicator = indicator,
+				Value = item.Value,
+				Item = item,
+				Height = height,
+				TitleLower = string.lower(item.Title),
+				DescLower = item.Desc ~= nil and string.lower(item.Desc) or "",
+			}
+
 			if not lowPower then
 				rowButton.MouseEnter:Connect(function()
+					if popover ~= nil and popover.ActiveIndex ~= nil then
+						return
+					end
 					rowButton.BackgroundTransparency = theme.ControlHoverTransparency
 				end)
 				rowButton.MouseLeave:Connect(function()
@@ -383,26 +426,50 @@ local Dropdown = function(ctx, config)
 				end)
 			end
 			rowButton.Activated:Connect(function()
-				onItemActivated(item, indicator)
+				activateItem(item)
 			end)
 
 			table.insert(rowButtons, rowButton)
-			rowRecords[index] = {
-				Value = item.Value,
-				Indicator = indicator,
-			}
-			offset = offset + height
+			rowRecords[index] = entry
+			totalHeight = totalHeight + height
 		end
 
-		local contentHeight = math.min(LIST_MAX_HEIGHT, totalHeight + 8)
-		local content = New("Frame", {
-			Name = "DropdownPopover",
-			Size = UDim2.fromOffset(CONTROL_WIDTH, contentHeight),
-			BackgroundColor3 = theme.PopoverColor,
-			BackgroundTransparency = theme.PopoverTransparency,
-			BorderSizePixel = 0,
-			Active = true,
-		}, {
+		local searchBox = nil
+		local searchHeight = 0
+		if searchable then
+			searchHeight = 34
+			searchBox = New("TextBox", {
+				Name = "Search",
+				Size = UDim2.new(1, -8, 0, 28),
+				Position = UDim2.fromOffset(4, 4),
+				BackgroundColor3 = theme.ControlColor,
+				BackgroundTransparency = theme.ControlTransparency,
+				BorderSizePixel = 0,
+				ClearTextOnFocus = false,
+				FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Regular),
+				TextSize = theme.TextBody,
+				TextColor3 = theme.TextPrimary,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				PlaceholderText = Locale.t("search", "Search…"),
+				PlaceholderColor3 = theme.TextPlaceholder,
+				Text = "",
+			}, {
+				New("UICorner", {
+					CornerRadius = UDim.new(0, theme.RadiusPill),
+				}),
+				New("UIPadding", {
+					PaddingLeft = UDim.new(0, 10),
+					PaddingRight = UDim.new(0, 10),
+				}),
+			})
+		end
+
+		local actionsHeight = actionsEnabled and 28 or 0
+		local headerHeight = searchHeight + (actionsEnabled and (searchHeight > 0 and 4 or 0) + actionsHeight or 0)
+		local listHeight = math.min(LIST_MAX_HEIGHT, totalHeight)
+		local contentHeight = 8 + headerHeight + (headerHeight > 0 and 4 or 0) + listHeight
+
+		local children = {
 			New("UICorner", {
 				CornerRadius = UDim.new(0, theme.RadiusCard),
 			}),
@@ -411,20 +478,88 @@ local Dropdown = function(ctx, config)
 				Transparency = theme.PopoverStrokeTransparency,
 				Thickness = 1,
 			}),
-			New("ScrollingFrame", {
-				Name = "List",
-				Size = UDim2.new(1, -8, 1, -8),
-				Position = UDim2.fromOffset(4, 4),
-				BackgroundTransparency = 1,
-				BorderSizePixel = 0,
-				ScrollBarThickness = 3,
-				CanvasSize = UDim2.new(0, 0, 0, totalHeight),
-				AutomaticCanvasSize = Enum.AutomaticSize.None,
-				ScrollingDirection = Enum.ScrollingDirection.Y,
-			}, rowButtons),
-		})
+		}
 
-		return content, rowRecords
+		if searchBox ~= nil then
+			table.insert(children, searchBox)
+		end
+
+		local actionButtons = {}
+		if actionsEnabled then
+			local actionY = 4 + (searchHeight > 0 and (searchHeight + 4) or 0)
+			local actionChildren = {
+				New("UIListLayout", {
+					FillDirection = Enum.FillDirection.Horizontal,
+					Padding = UDim.new(0, 4),
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					VerticalAlignment = Enum.VerticalAlignment.Center,
+				}),
+			}
+			local selectAll = New("TextButton", {
+				Name = "SelectAll",
+				Size = UDim2.new(0.5, -2, 1, 0),
+				BackgroundColor3 = theme.ControlColor,
+				BackgroundTransparency = theme.ControlTransparency,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Medium),
+				TextSize = theme.TextSmall,
+				TextColor3 = theme.TextSecondary,
+				Text = Locale.t("selectAll", "Select all"),
+			}, {
+				New("UICorner", { CornerRadius = UDim.new(0, theme.RadiusPill) }),
+			})
+			local clear = New("TextButton", {
+				Name = "Clear",
+				Size = UDim2.new(0.5, -2, 1, 0),
+				BackgroundColor3 = theme.ControlColor,
+				BackgroundTransparency = theme.ControlTransparency,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Medium),
+				TextSize = theme.TextSmall,
+				TextColor3 = theme.TextSecondary,
+				Text = Locale.t("clear", "Clear"),
+			}, {
+				New("UICorner", { CornerRadius = UDim.new(0, theme.RadiusPill) }),
+			})
+			table.insert(actionChildren, selectAll)
+			table.insert(actionChildren, clear)
+			local actionFrame = New("Frame", {
+				Name = "Actions",
+				Size = UDim2.new(1, -8, 0, 24),
+				Position = UDim2.fromOffset(4, actionY),
+				BackgroundTransparency = 1,
+			}, actionChildren)
+			table.insert(children, actionFrame)
+			actionButtons = { SelectAll = selectAll, Clear = clear, Frame = actionFrame }
+		end
+
+		local list = New("ScrollingFrame", {
+			Name = "List",
+			Size = UDim2.new(1, -8, 0, listHeight),
+			Position = UDim2.fromOffset(4, 4 + headerHeight + (headerHeight > 0 and 4 or 0)),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ScrollBarThickness = 3,
+			CanvasSize = UDim2.new(0, 0, 0, totalHeight),
+			AutomaticCanvasSize = Enum.AutomaticSize.None,
+			ScrollingDirection = Enum.ScrollingDirection.Y,
+			ClipsDescendants = true,
+		}, rowButtons)
+
+		table.insert(children, list)
+
+		local content = New("Frame", {
+			Name = "DropdownPopover",
+			Size = UDim2.fromOffset(CONTROL_WIDTH, contentHeight),
+			BackgroundColor3 = theme.PopoverColor,
+			BackgroundTransparency = theme.PopoverTransparency,
+			BorderSizePixel = 0,
+			Active = true,
+		}, children)
+
+		return content, rowRecords, searchBox, list, actionButtons
 	end
 
 	local function openPopover()
@@ -438,14 +573,117 @@ local Dropdown = function(ctx, config)
 		if overlay == nil then
 			return
 		end
-		local content, rows = buildPopover()
+		local content, rows, searchBox, list, actionButtons = buildPopover()
 		local record = {
 			Content = content,
 			Rows = rows,
 			Handle = nil,
 			Released = false,
+			Connections = {},
+			Visible = {},
+			ActiveIndex = nil,
+			List = list,
+			InnerHeight = list.Size.Y.Offset,
 		}
 		popover = record
+
+		local function updateVisible(query)
+			local visible = rowsMatching(rows, query)
+			record.Visible = visible
+			local offset = 0
+			local visibleSet = {}
+			for index = 1, #visible do
+				visibleSet[visible[index]] = true
+			end
+			for index = 1, #rows do
+				local entry = rows[index]
+				local shown = visibleSet[index] == true
+				entry.Button.Visible = shown
+				if shown then
+					entry.Button.Position = UDim2.fromOffset(0, offset)
+					offset = offset + entry.Height
+				end
+			end
+			list.CanvasSize = UDim2.new(0, 0, 0, offset)
+			if #visible > 0 then
+				record.SetActive(1)
+			else
+				record.ActiveIndex = nil
+			end
+		end
+
+		record.SetActive = function(position)
+			if record.ActiveIndex ~= nil then
+				local prev = rows[record.Visible[record.ActiveIndex]]
+				if prev ~= nil then
+					prev.Button.BackgroundTransparency = theme.ControlTransparency
+				end
+			end
+			local entry = rows[record.Visible[position]]
+			if entry == nil then
+				record.ActiveIndex = nil
+				return
+			end
+			record.ActiveIndex = position
+			entry.Button.BackgroundTransparency = lowPower and theme.ControlTransparency or 0.84
+			local y = entry.Button.Position.Y.Offset
+			local top = list.CanvasPosition.Y
+			local bottom = top + record.InnerHeight
+			if y < top then
+				list.CanvasPosition = Vector2.new(0, y)
+			elseif y + entry.Height > bottom then
+				list.CanvasPosition = Vector2.new(0, math.max(0, y + entry.Height - record.InnerHeight))
+			end
+		end
+
+		record.Move = function(delta)
+			local count = #record.Visible
+			if count == 0 then
+				return
+			end
+			local position = (record.ActiveIndex or 0) + delta
+			if position < 1 then
+				position = count
+			elseif position > count then
+				position = 1
+			end
+			record.SetActive(position)
+		end
+
+		record.Activate = function()
+			if record.ActiveIndex == nil then
+				return
+			end
+			local entry = rows[record.Visible[record.ActiveIndex]]
+			if entry ~= nil then
+				activateItem(entry.Item)
+			end
+		end
+
+		if searchBox ~= nil then
+			table.insert(record.Connections, searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+				updateVisible(searchBox.Text)
+			end))
+			record.SearchBox = searchBox
+		end
+
+		if actionButtons.SelectAll ~= nil then
+			table.insert(record.Connections, actionButtons.SelectAll.Activated:Connect(function()
+				local query = searchBox ~= nil and searchBox.Text or ""
+				local nextList = {}
+				local visible = rowsMatching(rows, query)
+				for index = 1, #visible do
+					table.insert(nextList, rows[visible[index]].Value)
+				end
+				commitSelection(normalizeSelection(items, nextList), false)
+			end))
+			table.insert(record.Connections, actionButtons.Clear.Activated:Connect(function()
+				commitSelection({}, false)
+			end))
+		end
+
+		updateVisible("")
+
 		local overlayHandle = overlay:Open({
 			Anchor = button,
 			Width = CONTROL_WIDTH,
@@ -461,6 +699,29 @@ local Dropdown = function(ctx, config)
 		record.Handle = overlayHandle
 		if popover ~= record then
 			overlayHandle.Close()
+			return
+		end
+
+		record.KeyConn = uis.InputBegan:Connect(function(input)
+			if destroyed or popover ~= record or KeyCapture.isSuppressed(input) then
+				return
+			end
+			local key = input.KeyCode
+			if key == Enum.KeyCode.Up then
+				record.Move(-1)
+			elseif key == Enum.KeyCode.Down then
+				record.Move(1)
+			elseif key == Enum.KeyCode.Return or key == Enum.KeyCode.KeypadEnter then
+				record.Activate()
+			elseif key == Enum.KeyCode.Escape then
+				closePopover()
+			end
+		end)
+
+		if searchBox ~= nil then
+			pcall(function()
+				searchBox:CaptureFocus()
+			end)
 		end
 	end
 
@@ -490,7 +751,7 @@ local Dropdown = function(ctx, config)
 		TextSize = theme.TextBody,
 		TextColor3 = theme.TextPrimary,
 		TextTransparency = theme.TextPrimaryTransparency,
-		Text = "Select…",
+		Text = Locale.t("select", "Select…"),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,

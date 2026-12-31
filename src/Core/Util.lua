@@ -206,4 +206,17 @@ function Util.contrastColor(color)
 	return Color3.new(1, 1, 1)
 end
 
+Util.strict = false
+
+function Util.checkKeys(scope, config, allowed)
+	if not Util.strict or type(config) ~= "table" then
+		return
+	end
+	for key in pairs(config) do
+		if allowed[key] ~= true then
+			warn("[Frequency] Strict: unknown option " .. tostring(scope) .. "." .. tostring(key))
+		end
+	end
+end
+
 return Util

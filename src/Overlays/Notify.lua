@@ -23,7 +23,10 @@ local CLOSE_ICON_SIZE = 14
 
 local container = nil
 local toasts = {}
+local history = {}
 local orderCounter = 0
+local idCounter = 0
+local HISTORY_LIMIT = 100
 
 local function clearAll()
 	for index = #toasts, 1, -1 do
@@ -41,6 +44,7 @@ local function clearAll()
 		end
 	end
 	table.clear(toasts)
+	table.clear(history)
 	container = nil
 end
 
@@ -74,6 +78,9 @@ local function dismiss(record)
 		return
 	end
 	record.closed = true
+	if record.entry ~= nil then
+		record.entry.Dismissed = true
+	end
 	local index = table.find(toasts, record)
 	if index ~= nil then
 		table.remove(toasts, index)
@@ -325,6 +332,20 @@ function Notify.show(config, theme, lowPower)
 	end
 
 	orderCounter += 1
+	idCounter += 1
+	local entry = {
+		Id = idCounter,
+		Title = title,
+		Content = content,
+		Type = config.Type,
+		Timestamp = os.time(),
+		Dismissed = false,
+	}
+	record.entry = entry
+	table.insert(history, entry)
+	if #history > HISTORY_LIMIT then
+		table.remove(history, 1)
+	end
 	local card = New("Frame", {
 		Name = "Toast",
 		Size = UDim2.new(1, 0, 0, 0),
@@ -357,6 +378,44 @@ function Notify.show(config, theme, lowPower)
 		dismiss(record)
 	end
 	return handle
+end
+
+function Notify.history()
+	local result = {}
+	for index = 1, #history do
+		local entry = history[index]
+		result[index] = {
+			Id = entry.Id,
+			Title = entry.Title,
+			Content = entry.Content,
+			Type = entry.Type,
+			Timestamp = entry.Timestamp,
+			Dismissed = entry.Dismissed,
+		}
+	end
+	return result
+end
+
+function Notify.remove(id)
+	for index = #history, 1, -1 do
+		if history[index].Id == id then
+			local entry = history[index]
+			table.remove(history, index)
+			if entry.record ~= nil then
+				dismiss(entry.record)
+			end
+		end
+	end
+	for index = #toasts, 1, -1 do
+		local record = toasts[index]
+		if record.entry ~= nil and record.entry.Id == id then
+			dismiss(record)
+		end
+	end
+end
+
+function Notify.clear()
+	clearAll()
 end
 
 return Notify

@@ -22,8 +22,13 @@ end
 
 function Slider(ctx, config)
 	config = config or {}
+	Util.checkKeys("Slider", config, {
+		Title = true, Desc = true, Min = true, Max = true, Step = true, Default = true,
+		Suffix = true, Disabled = true, Flag = true, Callback = true, Input = true,
+	})
 	local theme = ctx.Theme
 	local disabled = config.Disabled == true
+	local editable = config.Input == true
 	local row = Row.new(ctx, {
 		Title = config.Title,
 		Desc = config.Desc,
@@ -129,12 +134,12 @@ function Slider(ctx, config)
 		overlay,
 	})
 
-	local label = New("TextLabel", {
+	local labelProps = {
 		Name = "Value",
 		Position = UDim2.fromOffset(LABEL_X, 2),
 		Size = UDim2.fromOffset(LABEL_WIDTH, 24),
 		BackgroundColor3 = theme.ControlColor,
-		BackgroundTransparency = theme.ControlTransparency,
+		BackgroundTransparency = disabled and theme.DisabledControlTransparency or theme.ControlTransparency,
 		FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Medium),
 		TextSize = theme.TextSmall,
 		TextColor3 = theme.TextSecondary,
@@ -143,7 +148,15 @@ function Slider(ctx, config)
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-	}, {
+	}
+	if editable then
+		labelProps.BorderSizePixel = 0
+		labelProps.ClearTextOnFocus = false
+		labelProps.Active = not disabled
+		labelProps.TextEditable = not disabled
+		labelProps.TextTruncate = Enum.TextTruncate.None
+	end
+	local label = New(editable and "TextBox" or "TextLabel", labelProps, {
 		New("UICorner", {
 			CornerRadius = UDim.new(0, theme.RadiusPill),
 		}),
@@ -198,7 +211,7 @@ function Slider(ctx, config)
 		local width = ratio * TRACK_WIDTH
 		fill.Size = UDim2.fromOffset(width, TRACK_HEIGHT)
 		knob.Position = UDim2.fromOffset(width - KNOB_HALF, KNOB_Y)
-		label.Text = Util.formatNumber(value) .. suffix
+		label.Text = editable and Util.formatNumber(value) or (Util.formatNumber(value) .. suffix)
 		if disabled then
 			fill.BackgroundColor3 = theme.DisabledText
 			fill.BackgroundTransparency = theme.DisabledIconTransparency
@@ -209,6 +222,10 @@ function Slider(ctx, config)
 			label.TextColor3 = theme.DisabledText
 			label.TextTransparency = theme.DisabledTextTransparency
 			label.BackgroundTransparency = theme.DisabledControlTransparency
+			if editable then
+				label.Active = false
+				label.TextEditable = false
+			end
 		else
 			fill.BackgroundColor3 = theme.Accent
 			fill.BackgroundTransparency = 0
@@ -219,6 +236,10 @@ function Slider(ctx, config)
 			label.TextColor3 = theme.TextSecondary
 			label.TextTransparency = theme.TextSecondaryTransparency
 			label.BackgroundTransparency = theme.ControlTransparency
+			if editable then
+				label.Active = true
+				label.TextEditable = true
+			end
 		end
 	end
 
@@ -362,6 +383,10 @@ function Slider(ctx, config)
 		disabled = value == true
 		row.SetDisabled(disabled)
 		overlay.Active = not disabled
+		if editable then
+			label.Active = not disabled
+			label.TextEditable = not disabled
+		end
 		if disabled then
 			stopDrag()
 		end
@@ -386,6 +411,24 @@ function Slider(ctx, config)
 		apply(currentValue())
 	end))
 
+	if editable then
+		table.insert(connections, label.FocusLost:Connect(function()
+			if destroyed or disabled then
+				apply(currentValue())
+				return
+			end
+			local text = Util.trim(tostring(label.Text or ""))
+			if type(text) == "string" then
+				text = string.gsub(text, ",", ".")
+			end
+			local parsed = tonumber(text)
+			if isFiniteNumber(parsed) then
+				commit(Util.snap(parsed, minValue, maxValue, stepValue))
+			end
+			apply(currentValue())
+		end))
+	end
+
 	table.insert(connections, overlay.InputBegan:Connect(function(input)
 		if destroyed or disabled then
 			return
@@ -407,6 +450,7 @@ function Slider(ctx, config)
 		end
 		table.clear(connections)
 		state:Destroy()
+		label:Destroy()
 		row.Destroy()
 	end
 

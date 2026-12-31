@@ -15,6 +15,8 @@ local Overlay = require("UI.Overlay")
 local Sidebar = require("UI.Sidebar")
 local Tab = require("UI.Tab")
 local Layer = require("Overlays.Layer")
+local CommandPalette = require("UI.CommandPalette")
+local ContextMenu = require("UI.ContextMenu")
 
 local Window = {}
 Window.__index = Window
@@ -181,6 +183,22 @@ local function defaultWrite(path, content)
 	return ok
 end
 
+local function resolveKeyName(value)
+	if value == false or value == nil then
+		return false
+	end
+	if type(value) == "string" then
+		local ok, keyCode = pcall(function()
+			return Enum.KeyCode[value]
+		end)
+		if ok then
+			return keyCode
+		end
+		return false
+	end
+	return value
+end
+
 local function resolveToggleKey(value)
 	if type(value) == "string" then
 		local ok, keyCode = pcall(function()
@@ -223,7 +241,16 @@ function Window.new(config)
 		themeName = "Carbon"
 	end
 	local theme = Theme.new(themeName, config.Accent)
-	local motion = Motion.new(lowPower)
+	local motion = Motion.new(lowPower, config.Motion)
+	local resizable = config.Resizable == true
+	local rememberBounds = config.RememberBounds == true
+	local paletteEnabled = config.CommandPalette ~= nil and config.CommandPalette ~= false
+	local paletteKey = Enum.KeyCode.K
+	if type(config.CommandPalette) == "string" then
+		paletteKey = resolveKeyName(config.CommandPalette) or paletteKey
+	elseif type(config.CommandPalette) == "table" and config.CommandPalette.Key ~= nil then
+		paletteKey = resolveKeyName(config.CommandPalette.Key) or paletteKey
+	end
 
 	local openButtonConfig = config.OpenButton
 	if openButtonConfig == false then
@@ -250,6 +277,10 @@ function Window.new(config)
 			write = defaultWrite,
 		})
 		store:Load(cfg:GetFlags())
+	end
+	if config.Undo ~= nil and config.Undo ~= false then
+		store:EnableHistory(type(config.Undo) == "number" and config.Undo or nil)
+		store:ClearHistory()
 	end
 
 	local screenGui = New("ScreenGui", {
@@ -522,9 +553,23 @@ function Window.new(config)
 		ToggleKey = toggleKey,
 		Tabs = {},
 		SearchEntries = {},
+		Commands = {},
 		SelectedTab = nil,
 		CapturingKey = false,
 		OpenButton = nil,
+		Resizable = resizable,
+		_undoActive = config.Undo ~= nil and config.Undo ~= false,
+		_palette = nil,
+		_paletteEnabled = paletteEnabled,
+		_paletteKey = paletteEnabled and paletteKey or nil,
+		_contextMenus = {},
+		_resizable = resizable,
+		_rememberBounds = rememberBounds,
+		_resizeHandle = nil,
+		_resizeConnections = {},
+		_resizeDrag = nil,
+		_boundsApplied = false,
+		_compCount = 0,
 
 		_open = false,
 		_destroyed = false,
@@ -608,6 +653,10 @@ function Window.new(config)
 				raiseWindow(hit)
 			end
 		end
+		if input ~= nil and window._paletteEnabled and window._paletteKey ~= nil and window._paletteKey ~= false and input.KeyCode == window._paletteKey and (uis:IsKeyDown(Enum.KeyCode.LeftControl) or uis:IsKeyDown(Enum.KeyCode.RightControl)) and not Layer.hasDialog() and not KeyCapture.isSuppressed(input) then
+			window:OpenCommandPalette()
+			return
+		end
 		if gameProcessed then
 			return
 		end
@@ -643,7 +692,11 @@ function Window.new(config)
 		end)
 	end
 
-	window:_ApplyFit(true)
+	window:_ApplyStoredBounds()
+	if resizable then
+		window:_EnsureResizeHandle()
+	end
+	window:_ApplyFit(not window._boundsApplied)
 	windows[#windows + 1] = window
 	return window
 end
@@ -768,7 +821,12 @@ function Window:_ApplyFit(center)
 	end
 
 	local x, y
-	if center then
+	if self._pendingBoundsPosition ~= nil then
+		local pending = self._pendingBoundsPosition
+		self._pendingBoundsPosition = nil
+		x = pending.x * vw
+		y = pending.y * vh
+	elseif center then
 		local w, h = self:_BaseSize(vw, vh)
 		x = (vw - w * fit) / 2
 		y = (vh - h * fit) / 2
@@ -852,11 +910,188 @@ function Window:_BeginDrag(input)
 		local isTouchEnd = drag.pointerType == Enum.UserInputType.Touch and endedType == Enum.UserInputType.Touch and inputObject == drag.pointerInput
 		if isMouseEnd or isTouchEnd then
 			self:_EndDrag()
+			self:_SnapToEdges()
+			self:_StoreBounds()
 		end
 	end)
 	local connections = self._dragConnections
 	connections[#connections + 1] = changed
 	connections[#connections + 1] = ended
+end
+
+function Window:_SnapToEdges()
+	if self._destroyed then
+		return
+	end
+	local vw, vh = self:_ViewportSize()
+	if vw == nil then
+		return
+	end
+	local fit = self._baseFit or 1
+	local w, h = self:_BaseSize(vw, vh)
+	local panelW = w * fit
+	local panelH = h * fit
+	local position = self.Root.Position
+	local x = position.X.Offset
+	local y = position.Y.Offset
+	local margin = 8
+	local snap = 24
+	local maxX = math.max(margin, vw - panelW - margin)
+	local maxY = math.max(margin, vh - panelH - margin)
+	if x <= snap then
+		x = margin
+	elseif x >= maxX - snap then
+		x = maxX
+	end
+	if y <= snap then
+		y = margin
+	elseif y >= maxY - snap then
+		y = maxY
+	end
+	x = Util.clamp(x, margin, maxX)
+	y = Util.clamp(y, margin, maxY)
+	self.Root.Position = UDim2.fromOffset(x, y)
+end
+
+function Window:_StoreBounds()
+	if not self._rememberBounds or self._destroyed then
+		return
+	end
+	local vw, vh = self:_ViewportSize()
+	if vw == nil then
+		return
+	end
+	local w, h = self:_BaseSize(vw, vh)
+	local position = self.Root.Position
+	local bounds = {
+		x = Util.clamp(position.X.Offset / vw, 0, 1),
+		y = Util.clamp(position.Y.Offset / vh, 0, 1),
+		w = w,
+		h = h,
+	}
+	self.Store:Set("_freq_bounds", bounds)
+end
+
+function Window:_ApplyStoredBounds()
+	if not self._rememberBounds then
+		return
+	end
+	local bounds = self.Store:Get("_freq_bounds")
+	if type(bounds) ~= "table" then
+		return
+	end
+	local w, h = bounds.w, bounds.h
+	local x, y = bounds.x, bounds.y
+	if type(w) ~= "number" or type(h) ~= "number" or type(x) ~= "number" or type(y) ~= "number" then
+		return
+	end
+	if w ~= w or h ~= h or x ~= x or y ~= y or w < 200 or h < 160 or w > 8000 or h > 8000 then
+		return
+	end
+	self.Root.Size = UDim2.fromOffset(w, h)
+	self._boundsApplied = true
+	self._centerPending = false
+	self._pendingBoundsPosition = { x = Util.clamp(x, 0, 1), y = Util.clamp(y, 0, 1) }
+end
+
+function Window:_EndResize()
+	self._resizeDrag = nil
+	local connections = self._resizeConnections
+	for index = #connections, 1, -1 do
+		connections[index]:Disconnect()
+	end
+	table.clear(connections)
+end
+
+function Window:_BeginResize(input)
+	if self._destroyed or not self._resizable then
+		return
+	end
+	local inputType = input.UserInputType
+	if inputType ~= Enum.UserInputType.MouseButton1 and inputType ~= Enum.UserInputType.Touch then
+		return
+	end
+	local vw, vh = self:_ViewportSize()
+	if vw == nil then
+		return
+	end
+	local width, height = self:_BaseSize(vw, vh)
+	self:_EndResize()
+	self._resizeDrag = {
+		pointerType = inputType,
+		pointerInput = input,
+		pointerX = input.Position.X,
+		pointerY = input.Position.Y,
+		startW = width,
+		startH = height,
+	}
+	local changed = self._uis.InputChanged:Connect(function(inputObject)
+		local drag = self._resizeDrag
+		if drag == nil or self._destroyed then
+			return
+		end
+		local movedType = inputObject.UserInputType
+		if drag.pointerType == Enum.UserInputType.MouseButton1 then
+			if movedType ~= Enum.UserInputType.MouseMovement then
+				return
+			end
+		elseif drag.pointerType == Enum.UserInputType.Touch then
+			if movedType ~= Enum.UserInputType.Touch or inputObject ~= drag.pointerInput then
+				return
+			end
+		else
+			return
+		end
+		local scale = self.Scale.Scale
+		if type(scale) ~= "number" or scale <= 0 then
+			scale = 1
+		end
+		local dx = (inputObject.Position.X - drag.pointerX) / scale
+		local dy = (inputObject.Position.Y - drag.pointerY) / scale
+		local newW = Util.clamp(drag.startW + dx, 320, 4096)
+		local newH = Util.clamp(drag.startH + dy, 220, 4096)
+		self.Root.Size = UDim2.fromOffset(newW, newH)
+		self:_ApplyFit(false)
+	end)
+	local ended = self._uis.InputEnded:Connect(function(inputObject)
+		local drag = self._resizeDrag
+		if drag == nil then
+			return
+		end
+		local endedType = inputObject.UserInputType
+		local isMouseEnd = drag.pointerType == Enum.UserInputType.MouseButton1 and endedType == Enum.UserInputType.MouseButton1
+		local isTouchEnd = drag.pointerType == Enum.UserInputType.Touch and endedType == Enum.UserInputType.Touch and inputObject == drag.pointerInput
+		if isMouseEnd or isTouchEnd then
+			self:_EndResize()
+			self:_StoreBounds()
+		end
+	end)
+	local connections = self._resizeConnections
+	connections[#connections + 1] = changed
+	connections[#connections + 1] = ended
+end
+
+function Window:_EnsureResizeHandle()
+	if self._destroyed or self._resizeHandle ~= nil then
+		return
+	end
+	local handle = New("Frame", {
+		Name = "ResizeHandle",
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.fromScale(1, 1),
+		Size = UDim2.fromOffset(18, 18),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Active = true,
+		ZIndex = 60,
+		Parent = self.Root,
+	})
+	self._resizeHandle = handle
+	self:_Track(handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			self:_BeginResize(input)
+		end
+	end))
 end
 
 function Window:Open()
@@ -1117,6 +1352,9 @@ function Window:LoadConfig(name)
 		return false
 	end
 	self.Store:Load(snapshot)
+	if self._undoActive then
+		self.Store:ClearHistory()
+	end
 	return true
 end
 
@@ -1136,6 +1374,345 @@ function Window:DeleteConfig(name)
 		self:_PersistNow()
 	end
 	return deleted
+end
+
+function Window:SetMotion(preset)
+	if self._destroyed then
+		return self
+	end
+	self.Motion:SetPreset(preset)
+	return self
+end
+
+function Window:EnableUndo(limit)
+	if not self._destroyed then
+		self.Store:EnableHistory(limit)
+	end
+	return self
+end
+
+function Window:DisableUndo()
+	if not self._destroyed then
+		self.Store:DisableHistory()
+	end
+	return self
+end
+
+function Window:Undo()
+	if self._destroyed then
+		return false
+	end
+	return self.Store:Undo()
+end
+
+function Window:Redo()
+	if self._destroyed then
+		return false
+	end
+	return self.Store:Redo()
+end
+
+function Window:CanUndo()
+	return not self._destroyed and self.Store:CanUndo()
+end
+
+function Window:CanRedo()
+	return not self._destroyed and self.Store:CanRedo()
+end
+
+function Window:ExportConfig()
+	if self._destroyed then
+		return nil
+	end
+	local configs = {}
+	if self.Config ~= nil then
+		local names = self.Config:ListConfigs()
+		for index = 1, #names do
+			local name = names[index]
+			local snapshot = self.Config:LoadConfig(name)
+			if snapshot ~= nil then
+				configs[name] = snapshot
+			end
+		end
+	end
+	return Config.encodeText(self.Store:All(), configs)
+end
+
+function Window:ImportConfig(text, options)
+	if self._destroyed then
+		return false
+	end
+	local flags, configs = Config.decodeText(text)
+	if flags == nil then
+		return false
+	end
+	local applyFlags = true
+	local applyConfigs = true
+	if type(options) == "table" then
+		applyFlags = options.Flags ~= false
+		applyConfigs = options.Configs ~= false
+	elseif options == false then
+		applyFlags = false
+	end
+	if applyFlags then
+		self.Store:Load(flags)
+		if self._undoActive then
+			self.Store:ClearHistory()
+		end
+	end
+	if applyConfigs and self.Config ~= nil then
+		for name, snapshot in pairs(configs) do
+			self.Config:SaveConfig(name, snapshot)
+		end
+		self:_PersistNow()
+	end
+	return true
+end
+
+function Window:RegisterCommand(config)
+	if self._destroyed or type(config) ~= "table" then
+		return nil
+	end
+	if type(config.Title) ~= "string" or config.Title == "" or type(config.Run) ~= "function" then
+		return nil
+	end
+	local record = {
+		Title = config.Title,
+		Desc = type(config.Desc) == "string" and config.Desc or nil,
+		Icon = config.Icon,
+		Run = config.Run,
+	}
+	local commands = self.Commands
+	commands[#commands + 1] = record
+	local window = self
+	return {
+		Remove = function()
+			local index = table.find(commands, record)
+			if index ~= nil then
+				table.remove(commands, index)
+			end
+		end,
+	}
+end
+
+function Window:_EnsurePalette()
+	if self._palette == nil then
+		self._palette = CommandPalette.new(self)
+	end
+	return self._palette
+end
+
+function Window:EnableCommandPalette(key)
+	if self._destroyed then
+		return self
+	end
+	self._paletteEnabled = true
+	local resolved = key ~= nil and resolveKeyName(key) or self._paletteKey or Enum.KeyCode.K
+	if resolved ~= false then
+		self._paletteKey = resolved
+	end
+	return self
+end
+
+function Window:DisableCommandPalette()
+	self._paletteEnabled = false
+	if self._palette ~= nil then
+		self._palette:Close()
+	end
+	return self
+end
+
+function Window:OpenCommandPalette()
+	if self._destroyed then
+		return false
+	end
+	self:_EnsurePalette():Open()
+	return true
+end
+
+function Window:CloseCommandPalette()
+	if self._palette ~= nil then
+		self._palette:Close()
+	end
+end
+
+function Window:ToggleCommandPalette()
+	if self._destroyed then
+		return false
+	end
+	local palette = self:_EnsurePalette()
+	palette:Toggle()
+	return palette:IsOpen()
+end
+
+function Window:IsCommandPaletteOpen()
+	return self._palette ~= nil and self._palette:IsOpen()
+end
+
+function Window:CreateContextMenu(config)
+	if self._destroyed then
+		return nil
+	end
+	local menu = ContextMenu.new(self, config)
+	self._contextMenus[#self._contextMenus + 1] = menu
+	local menus = self._contextMenus
+	local originalDestroy = menu.Destroy
+	menu.Destroy = function(handled)
+		if handled ~= nil and handled ~= menu then
+			return nil
+		end
+		local index = table.find(menus, menu)
+		if index ~= nil then
+			table.remove(menus, index)
+		end
+		return originalDestroy(menu)
+	end
+	return menu
+end
+
+function Window:BindContextMenu(instance, config)
+	if self._destroyed or instance == nil then
+		return nil
+	end
+	local valid = pcall(function()
+		return instance.InputBegan
+	end)
+	if not valid then
+		return nil
+	end
+	local menu = self:CreateContextMenu(config)
+	if menu == nil then
+		return nil
+	end
+	local connection = self:_Track(instance.InputBegan:Connect(function(input, gameProcessed)
+		if self._destroyed or gameProcessed or input == nil then
+			return
+		end
+		if input.UserInputType == Enum.UserInputType.MouseButton2 then
+			menu:Open(input.Position.X, input.Position.Y)
+		end
+	end))
+	local handle = {
+		Menu = menu,
+		Open = function(x, y)
+			menu:Open(x, y)
+		end,
+		Close = function()
+			menu:Close()
+		end,
+		Destroy = function()
+			connection:Disconnect()
+			menu:Destroy()
+		end,
+	}
+	return handle
+end
+
+function Window:SetResizable(enabled)
+	if self._destroyed then
+		return self
+	end
+	self._resizable = enabled ~= false
+	self.Resizable = self._resizable
+	if self._resizable then
+		self:_EnsureResizeHandle()
+	else
+		self:_EndResize()
+		if self._resizeHandle ~= nil then
+			if self._resizeHandle.Parent ~= nil then
+				self._resizeHandle:Destroy()
+			end
+			self._resizeHandle = nil
+		end
+	end
+	return self
+end
+
+function Window:GetBounds()
+	local vw, vh = self:_ViewportSize()
+	if vw == nil then
+		return nil
+	end
+	local w, h = self:_BaseSize(vw, vh)
+	local position = self.Root.Position
+	return position.X.Offset, position.Y.Offset, w, h
+end
+
+function Window:SetBounds(x, y, width, height)
+	if self._destroyed then
+		return false
+	end
+	local vw, vh = self:_ViewportSize()
+	if vw == nil then
+		return false
+	end
+	if type(x) ~= "number" or type(y) ~= "number" or type(width) ~= "number" or type(height) ~= "number" then
+		return false
+	end
+	if width ~= width or height ~= height or x ~= x or y ~= y then
+		return false
+	end
+	width = math.clamp(width, 320, 4096)
+	height = math.clamp(height, 220, 4096)
+	self.Root.Size = UDim2.fromOffset(width, height)
+	self._centerPending = false
+	self:_ApplyFit(false)
+	self.Root.Position = UDim2.fromOffset(x, y)
+	self:_ApplyFit(false)
+	self:_StoreBounds()
+	return true
+end
+
+function Window:Dock(zone)
+	if self._destroyed then
+		return false
+	end
+	local vw, vh = self:_ViewportSize()
+	if vw == nil then
+		return false
+	end
+	local key = type(zone) == "string" and string.lower(zone) or "center"
+	local margin = 8
+	local gap = 4
+	local x, y, w, h
+	if key == "left" then
+		x = margin
+		y = margin
+		w = (vw - margin * 2 - gap) / 2
+		h = vh - margin * 2
+	elseif key == "right" then
+		w = (vw - margin * 2 - gap) / 2
+		x = vw - margin - w
+		y = margin
+		h = vh - margin * 2
+	elseif key == "top" then
+		x = margin
+		y = margin
+		w = vw - margin * 2
+		h = (vh - margin * 2 - gap) / 2
+	elseif key == "bottom" then
+		x = margin
+		w = vw - margin * 2
+		h = (vh - margin * 2 - gap) / 2
+		y = vh - margin - h
+	elseif key == "full" then
+		x = margin
+		y = margin
+		w = vw - margin * 2
+		h = vh - margin * 2
+	else
+		w = 760
+		h = 520
+		x = (vw - w) / 2
+		y = (vh - h) / 2
+	end
+	self.Root.Size = UDim2.fromOffset(math.clamp(w, 320, 4096), math.clamp(h, 220, 4096))
+	self._centerPending = false
+	self:_ApplyFit(false)
+	self.Root.Position = UDim2.fromOffset(x, y)
+	self:_ApplyFit(false)
+	self:_StoreBounds()
+	return true
 end
 
 function Window:OnOpen(fn)
@@ -1343,7 +1920,23 @@ function Window:Destroy()
 	self._closeToken = self._closeToken + 1
 	self:_CancelTween()
 	self:_EndDrag()
+	self:_EndResize()
 	KeyCapture.cancelScope(1, self)
+
+	if self._palette ~= nil then
+		Util.safeCall(self._palette.Destroy, self._palette)
+		self._palette = nil
+	end
+	local menus = self._contextMenus
+	for index = #menus, 1, -1 do
+		local menu = menus[index]
+		menus[index] = nil
+		if menu ~= nil then
+			Util.safeCall(menu.Destroy, menu)
+		end
+	end
+	table.clear(menus)
+	self.Commands = {}
 
 	if self.Overlay ~= nil then
 		Util.safeCall(self.Overlay.Destroy, self.Overlay)

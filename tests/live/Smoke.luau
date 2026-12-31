@@ -2548,6 +2548,209 @@ local ok, result = xpcall(function()
 	assert(keyWindow.ToggleKey == false, "SetToggleKey(false) should disable the toggle key")
 	keyWindow:Destroy()
 
+	-- Extended features smoke: Motion, Undo/Redo, Export/Import, Input validation, Slider input, Searchable Dropdown,
+	-- Command Palette, Context Menu, Resizable/Dock, Notify history, Locale, Strict and Stats.
+	local featureWindow = Frequency:CreateWindow({
+		Title = "Feature Window",
+		Size = UDim2.fromOffset(620, 460),
+		ToggleKey = false,
+		OpenButton = false,
+		LowPower = true,
+		Motion = "Fast",
+		Undo = 10,
+		Resizable = true,
+		CommandPalette = "K",
+	})
+	assert(featureWindow ~= nil and #Frequency.windows == 1, "feature window should be registered")
+	featureWindow:Open()
+	local featureTab = featureWindow:Tab({ Title = "Features", Subtitle = "Extended", Icon = "sliders-horizontal" })
+	local featureSection = featureTab:Section({ Title = "Component features", Opened = true })
+	local inputValid = featureSection:Input({
+		Title = "Validated",
+		Default = "123",
+		Pattern = "^%d+$",
+		MaxLength = 4,
+		ErrorMessage = "Digits only",
+		Flag = "smoke_feature_input",
+		Callback = function() end,
+	})
+	assert(inputValid ~= nil and inputValid.Get() == "123", "validated input default failed")
+	assert(inputValid.Validate() == true and inputValid.GetError() == nil, "valid input should validate")
+	inputValid.Set("12")
+	assert(inputValid.Validate() == true, "digits input should validate")
+	local rejectedInput = featureSection:Input({
+		Title = "Rejected",
+		Default = "ok",
+		Pattern = "^%d+$",
+		ErrorMessage = "Digits only",
+		Flag = "smoke_feature_input2",
+	})
+	assert(rejectedInput ~= nil, "second input failed")
+	rejectedInput.Box.Text = "abc"
+	assert(rejectedInput.Validate() == false, "invalid input should fail validation")
+	assert(rejectedInput.GetError() == "Digits only", "invalid input should expose error message")
+	rejectedInput.Set("7")
+	assert(rejectedInput.GetError() == nil and rejectedInput.Get() == "7", "programmatic Set should clear input error")
+	local numericSlider = featureSection:Slider({
+		Title = "Editable slider",
+		Min = 0,
+		Max = 20,
+		Step = 5,
+		Default = 10,
+		Input = true,
+		Flag = "smoke_feature_slider",
+	})
+	assert(numericSlider ~= nil and numericSlider.Get() == 10, "editable slider default failed")
+	numericSlider.Set(15)
+	assert(numericSlider.Get() == 15, "editable slider Set failed")
+	local searchable = featureSection:Dropdown({
+		Title = "Searchable",
+		Values = { "Alpha", "Beta", "Gamma" },
+		Default = "Alpha",
+		Searchable = true,
+		Flag = "smoke_feature_dropdown",
+	})
+	assert(searchable ~= nil and searchable.Get() == "Alpha", "searchable dropdown default failed")
+	searchable.Set("Gamma")
+	assert(searchable.Get() == "Gamma", "searchable dropdown Set failed")
+	local multiDropdown = featureSection:Dropdown({
+		Title = "Multi actions",
+		Values = { "One", "Two", "Three" },
+		Multi = true,
+		Default = { "One" },
+		Searchable = true,
+		Actions = true,
+		Flag = "smoke_feature_multi",
+	})
+	assert(multiDropdown ~= nil, "multi dropdown failed")
+	local featureToggle = featureSection:Toggle({ Title = "Undo flag", Default = false, Flag = "smoke_feature_undo" })
+	assert(featureToggle ~= nil and featureToggle.Get() == false, "feature toggle failed")
+
+	-- Motion preset and undo/redo.
+	assert(featureWindow:SetMotion("Fast") == featureWindow and featureWindow.Motion.Preset == "Fast", "SetMotion failed")
+	assert(featureWindow:SetMotion("Instant") == featureWindow and featureWindow.Motion.Disabled == true, "SetMotion Instant failed")
+	featureWindow:SetMotion("Default")
+	featureWindow:EnableUndo(10)
+	featureWindow.Store:ClearHistory()
+	assert(featureWindow:CanUndo() == false, "history should start empty")
+	assert(featureWindow:SetFlag("smoke_feature_undo", true) == true, "SetFlag should update store")
+	assert(featureWindow:CanUndo() == true, "SetFlag should record history when enabled")
+	assert(featureToggle.Get() == true, "toggle should follow store update")
+	assert(featureWindow:Undo() == true, "Undo should succeed")
+	assert(featureWindow:GetFlag("smoke_feature_undo") == false, "Undo should restore old value")
+	assert(featureWindow:CanRedo() == true, "Redo should be available")
+	assert(featureWindow:Redo() == true and featureWindow:GetFlag("smoke_feature_undo") == true, "Redo should restore new value")
+	featureWindow:DisableUndo()
+	assert(featureWindow:CanUndo() == false, "DisableUndo should clear history")
+	featureWindow:EnableUndo(5)
+
+	-- Undo must not fire component interaction callbacks (programmatic semantics).
+	featureWindow.Store:ClearHistory()
+	featureWindow:SetFlag("smoke_feature_prog", 1)
+	featureWindow:SetFlag("smoke_feature_prog", 2)
+	assert(featureWindow:Undo() == true and featureWindow:GetFlag("smoke_feature_prog") == 1, "Undo programmatic failed")
+
+	-- Export/Import roundtrip and invalid import.
+	local exported = featureWindow:ExportConfig()
+	assert(type(exported) == "string" and #exported > 2, "ExportConfig should return JSON")
+	featureWindow:SetFlag("smoke_feature_export", "before")
+	local exported2 = featureWindow:ExportConfig()
+	featureWindow:SetFlag("smoke_feature_export", "after")
+	assert(featureWindow:ImportConfig(exported2) == true, "ImportConfig should succeed")
+	assert(featureWindow:GetFlag("smoke_feature_export") == "before", "ImportConfig should restore flags")
+	assert(featureWindow:ImportConfig("{bad json") == false, "invalid ImportConfig should fail")
+	assert(featureWindow:ImportConfig('{"version":99,"flags":{}}') == false, "unsupported version import should fail")
+
+	-- Command palette and commands.
+	local commandRuns = 0
+	local commandHandle = featureWindow:RegisterCommand({
+		Title = "Smoke Command",
+		Desc = "Runs the smoke command",
+		Run = function() commandRuns += 1 end,
+	})
+	assert(commandHandle ~= nil and #featureWindow.Commands == 1, "RegisterCommand failed")
+	assert(featureWindow:OpenCommandPalette() == true and featureWindow:IsCommandPaletteOpen() == true, "OpenCommandPalette failed")
+	assert(featureWindow:ToggleCommandPalette() == false and featureWindow:IsCommandPaletteOpen() == false, "ToggleCommandPalette close failed")
+	assert(featureWindow:ToggleCommandPalette() == true and featureWindow:IsCommandPaletteOpen() == true, "ToggleCommandPalette open failed")
+	featureWindow:CloseCommandPalette()
+	assert(featureWindow:IsCommandPaletteOpen() == false, "CloseCommandPalette failed")
+	featureWindow:DisableCommandPalette()
+	featureWindow:EnableCommandPalette("J")
+	assert(featureWindow:OpenCommandPalette() == true, "OpenCommandPalette after enable failed")
+	featureWindow:CloseCommandPalette()
+	commandHandle.Remove()
+	assert(#featureWindow.Commands == 0, "command handle Remove failed")
+
+	-- Context menu lifecycle.
+	local menuRuns = 0
+	local menu = featureWindow:CreateContextMenu({
+		Items = {
+			{ Title = "Run", Desc = "Run action", Callback = function() menuRuns += 1 end },
+			{ Title = "Disabled", Disabled = true },
+		},
+	})
+	assert(menu ~= nil, "CreateContextMenu failed")
+	menu:Open(120, 120)
+	assert(menu:IsOpen() == true, "context menu did not open")
+	menu:Close()
+	assert(menu:IsOpen() == false, "context menu did not close")
+	local bound = featureWindow:BindContextMenu(featureWindow.Panel, { Items = { { Title = "Bound" } } })
+	assert(bound ~= nil and bound.Menu ~= nil, "BindContextMenu failed")
+	bound.Open(100, 100)
+	assert(bound.Menu:IsOpen() == true, "bound context menu did not open")
+	bound.Destroy()
+	assert(menuRuns == 0, "context menu callback should not run on open/close")
+
+	-- Bounds, resize and docking.
+	local bx, by, bw, bh = featureWindow:GetBounds()
+	assert(type(bx) == "number" and type(by) == "number" and bw > 0 and bh > 0, "GetBounds failed")
+	assert(featureWindow:SetBounds(80, 60, 640, 460) == true, "SetBounds failed")
+	local sx, sy, sw, sh = featureWindow:GetBounds()
+	assert(sw == 640 and sh == 460, "SetBounds did not apply dimensions")
+	assert(featureWindow:Dock("Left") == true, "Dock Left failed")
+	local lx, ly, lw, lh = featureWindow:GetBounds()
+	assert(lx <= 24 and lh > sh, "Dock Left should snap to left edge and span viewport height")
+	assert(featureWindow:Dock("Full") == true, "Dock Full failed")
+	assert(featureWindow:SetBounds(80, 60, 640, 460) == true, "restore bounds after dock failed")
+	assert(featureWindow:SetResizable(false) == featureWindow and featureWindow.Resizable == false, "SetResizable(false) failed")
+	assert(featureWindow:SetResizable(true) == featureWindow and featureWindow.Resizable == true, "SetResizable(true) failed")
+
+	-- Notify history APIs.
+	Frequency.ClearNotifications()
+	local historyToast = Frequency:Notify({ Title = "History Toast", Content = "Kept in history", Duration = 0, Type = "Info" })
+	local notifications = Frequency:GetNotifications()
+	assert(#notifications >= 1, "Notify history should record entries")
+	local historyId = notifications[#notifications].Id
+	assert(type(historyId) == "number" and notifications[#notifications].Title == "History Toast", "Notify history entry invalid")
+	Frequency.RemoveNotification(historyId)
+	assert(#Frequency:GetNotifications() == 0, "RemoveNotification should remove entry")
+	historyToast:Dismiss()
+	Frequency:Notify({ Title = "Clear Toast", Duration = 0 })
+	Frequency.ClearNotifications()
+	assert(#Frequency:GetNotifications() == 0, "ClearNotifications failed")
+
+	-- Locale and Strict APIs.
+	assert(Frequency.GetLocale() == "en", "default locale should be en")
+	assert(Frequency.RegisterLocale("pt-BR", { search = "Buscar…", navigation = "Navegação" }) == true, "RegisterLocale failed")
+	assert(Frequency.SetLocale("pt-BR") == true and Frequency.GetLocale() == "pt-BR", "SetLocale failed")
+	assert(Frequency.SetLocale("en") == true, "reset locale failed")
+	Frequency.SetStrict(true)
+	assert(Frequency.Strict == true, "SetStrict(true) failed")
+	Frequency.SetStrict(false)
+	assert(Frequency.Strict == false, "SetStrict(false) failed")
+
+	-- Stats should see the window's components and connections without errors.
+	Frequency.SetStrict(false)
+	local stats = Frequency.Stats()
+	assert(type(stats) == "table" and stats.Windows >= 1 and stats.Tabs >= 1, "Stats should count window and tabs")
+	assert(stats.Components >= 6, "Stats should count created components")
+	assert(type(stats.Connections) == "number" and stats.Connections > 0, "Stats should count window connections")
+	assert(type(stats.Notifications) == "number", "Stats should expose notification count")
+
+	featureWindow:Destroy()
+	assert(#Frequency.windows == 0, "feature window destroy should unregister")
+	assert(menu ~= nil, "context menu reference remains valid after destroy")
+
 	Frequency:Destroy()
 	assert(#Frequency.windows == 0, "Frequency:Destroy should leave windows empty")
 	assert(Frequency.theme == nil, "Frequency:Destroy should reset theme")

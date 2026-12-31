@@ -106,6 +106,96 @@ All components are created through the section builders (`section:Toggle{...}`, 
 
 Beyond the components, the library offers `Frequency:Notify{...}` (top-right toasts, up to 4 simultaneous, `Dismiss()`) and `Frequency:Dialog{...}` (modal with scrim, keyboard-focusable buttons, and `Esc` to close). Details for every field and method are in [`docs/API.md`](docs/API.md).
 
+## Extended features (all opt-in)
+
+None of these features adds work to a window that does not use them.
+
+### Command palette
+Pass `CommandPalette = "K"` (or `true`, or a key name) to `CreateWindow` to enable the `Ctrl+K` palette, or call `window:EnableCommandPalette("K")` later. The palette is built lazily on first open and searches commands, tabs, search entries, and saved configs.
+
+```lua
+window:RegisterCommand({
+    Title = "Reload PvP profile",
+    Desc = "Loads the saved config",
+    Run = function() window:LoadConfig("pvp") end,
+})
+window:OpenCommandPalette()
+window:ToggleCommandPalette()
+window:CloseCommandPalette()
+window:IsCommandPaletteOpen()
+window:DisableCommandPalette()
+```
+
+### Context menu
+```lua
+local menu = window:CreateContextMenu({
+    Items = {
+        { Title = "Reset", Callback = function() window:SetFlag("esp", false) end },
+        { Title = "Disabled action", Disabled = true },
+    },
+})
+menu:Open(120, 120)
+menu:Close()
+menu:SetItems({ { Title = "New item" } })
+menu:Destroy()
+
+local bound = window:BindContextMenu(sectionButton.Instance, { Items = { { Title = "Bound" } } })
+bound.Destroy()
+```
+
+### Undo/Redo and export/import
+`Undo = 20` in `CreateWindow` (or `window:EnableUndo(limit)`) records flag changes up to 500 entries. User interaction callbacks are not re-fired by `Undo`/`Redo`; `LoadConfig` and `ImportConfig` clear the history.
+
+```lua
+window:EnableUndo(30)
+window:Undo()
+window:Redo()
+window:CanUndo()
+window:CanRedo()
+window:DisableUndo()
+
+local json = window:ExportConfig()   -- version 2 JSON with flags and named configs
+window:ImportConfig(json)            -- validated; returns false on corrupt or unsupported data
+```
+
+### Resize, dock and bounds
+`Resizable = true` adds a bottom-right drag handle. `SetBounds`/`GetBounds` use viewport pixels; `Dock` accepts `"Left"`, `"Right"`, `"Top"`, `"Bottom"`, `"Full"`, or `"Center"`. `RememberBounds = true` stores the bounds in the `_freq_bounds` flag and restores them on the next window creation.
+
+```lua
+window:SetBounds(80, 60, 640, 460)
+local x, y, w, h = window:GetBounds()
+window:Dock("Left")
+window:SetResizable(false)
+```
+
+### Component additions (backward compatible)
+- **Slider:** `Input = true` makes the value label an editable numeric field (comma or dot decimal).
+- **Input:** `Validate(text)` (returns `ok, message?`), `Pattern` (Lua pattern anchored to the whole text), `MaxLength`, and `ErrorMessage`. Invalid text is not committed on focus loss, shows an inline error and returns to the last valid value; the handle exposes `Validate()`, `SetError(msg)`, `GetError()`, `Box`, and `ErrorLabel`.
+- **Dropdown:** `Searchable = true` filters items by title/description and supports Up/Down/Enter/Escape while open; multi-dropdowns default to `Actions = true` (Select all/Clear buttons). Existing `Get`/`Set`/`Select`/`Refresh`/`OnChanged` are unchanged.
+- **ColorPicker:** the hex field also accepts `#RGB`, `rgb(r,g,b)`, and `hsv(h,s,v)` (h in degrees, s/v in 0..1); displayed value remains hex.
+
+### Motion presets
+Pass `Motion = "Fast"` to `CreateWindow` or call `window:SetMotion(preset)`. Built-in presets: `Default`, `Fast`, `Slow`, `Instant`. `Motion.preset(name, { Scale, Duration, Disabled, EasingStyle, EasingDirection })` registers a custom preset.
+
+### Notifications, locale and diagnostics
+```lua
+Frequency:Notify({ Title = "Saved", Content = "Profile applied", Duration = 4 })
+Frequency:GetNotifications()          -- capped history (100 entries), returns copies
+Frequency:RemoveNotification(id)
+Frequency:ClearNotifications()
+
+Frequency:RegisterLocale("pt-BR", { search = "Buscar..." })
+Frequency:SetLocale("pt-BR")          -- affects elements created after the change
+Frequency:SetLocale("en")
+Frequency:SetStrict(true)             -- warns on unknown options for Slider/Input/Dropdown
+Frequency:Stats()                     -- Windows, Open, Tabs, Components, Connections, Notifications
+```
+
+The notification history is capped at 100 entries; there is no notification-center panel. `Locale` covers strings used by the extended features and falls back to English, then to the supplied default; existing static labels are not retranslated. `Strict` currently validates options for `Slider`, `Input`, and `Dropdown`.
+
+### Not implemented in this pass
+Runtime Theme Editor, virtualized lists for large datasets, a visual UI Inspector, full cross-window docking/minimize/maximize, and RGB/HSV sliders in ColorPicker are not implemented. They require a re-render/theming system or a separate list component rather than a small opt-in addition.
+
 ## Themes and accent
 
 ```lua
@@ -144,7 +234,7 @@ window:LoadConfig("pvp")            -- merges into the store; does not call Call
 window:DeleteConfig("pvp")
 ```
 
-- **File:** `Frequency/<Folder>.json`, with `{"version": 1, "flags": {...}, "configs": {...}}`. `Color3` is stored as `{"__type": "Color3", "r": ..., "g": ..., "b": ...}`; a cleared flag (`nil`, e.g. a cleared Keybind) is stored as `{"__type": "Nil"}` and comes back as `nil` on load (it does not revert to `Default`). Snapshots and `GetFlags`/`SetFlags` deep-copy nested tables.
+- **File:** `Frequency/<Folder>.json`, with `{"version": 2, "flags": {...}, "configs": {...}}` (version 1 files are migrated on read). `Color3` is stored as `{"__type": "Color3", "r": ..., "g": ..., "b": ...}`; a cleared flag (`nil`, e.g. a cleared Keybind) is stored as `{"__type": "Nil"}` and comes back as `nil` on load (it does not revert to `Default`). Snapshots and `GetFlags`/`SetFlags` deep-copy nested tables.
 - **Loaded flags** act as the initial value for elements with a `Flag` (they take priority over `Default`). Elements without a `Flag` keep local state.
 - **Writing:** flag changes are written with a 0.4 s debounce; `SaveConfig`/`DeleteConfig` write immediately; `window:Destroy()` flushes pending writes. Reading/writing uses the executor's `isfile`/`readfile`/`writefile` inside `pcall`; without those functions, snapshots work in memory only.
 - **Tolerance:** entries with the wrong type or structure and `Color3` values outside `0..1` are ignored individually (the element uses `Default`). A malformed JSON file, including a number outside the representable range such as `1e999`, invalidates the **entire file**: all flags and configs revert to defaults and nothing from the file is used.
@@ -186,7 +276,7 @@ What changes:
 - **Zero per-frame loops:** the code does not use `RenderStepped`, `Heartbeat`, or `Stepped`. All reactivity is event-driven (`Activated`, `InputBegan`, `FocusLost`, `GetPropertyChangedSignal`), and tweens are one-off: window and toast/dialog open/close (0.12 s and 0.18 s), Toggle knob (0.12 s), Button hover (0.12 s), and search flash (0.45 s).
 - **No expensive effects:** it does not use `CanvasGroup`, `UIBlur`, particles, or `GuiObject.Draggable`; window and OpenButton dragging is manual.
 - **Inactive tabs** only keep `Scroller.Visible = false` (they are never recreated); with the window closed, the `ScreenGui` remains, `Root` is invisible, and the overlay is closed.
-- **On demand:** the Dropdown/ColorPicker popover is only built when opened; search runs only on the text event and uses a pool of up to 40 rows; menus and lists use native scrolling.
+- **On demand:** the Dropdown/ColorPicker popover is only built when opened; the Command Palette and Context Menu are created on first use; Overlay/drag/resize/input listeners are connected only while active; Dropdown keyboard/background listeners are temporary; search runs only on the text event and uses a pool of up to 40 rows; menus and lists use native scrolling. Notification history is capped at 100 entries and Undo history only exists when enabled.
 - **Performance target:** with the full demo (100 elements, >= 90), open, maintain on average **≥ 95% of the FPS** measured with the UI closed, with no console errors. Enable `LowPower = true` to cut the remaining tweens.
 
 ## Building and testing
@@ -220,13 +310,13 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Mode smoke
 
 `build/` is git-ignored; `dist/` is versioned. The pure core modules (`Signal`, `Util`, `JSON`, `Store`, `State`, `Config`, `Theme`, `Icons`) do not touch Roblox globals on load, so the unit tests run in plain Luau with the `Color3`/`typeof`/`warn` shim. Bundles generated by `-Mode demo` and `-Mode smoke` run in the Roblox client (executor).
 
-The build applies a size gate to every generation of the `FrequencyUI` bundle (used in `dist`, `demo`, and `smoke`): if the result exceeds **180,000 bytes**, the script fails with a non-zero exit code and reports the generated size, the 180,000-byte limit, the excess, and the margin in bytes. The limit is fixed and has no bypass.
+The build applies a size gate to every generation of the `FrequencyUI` bundle (used in `dist`, `demo`, and `smoke`): if the result exceeds **200,000 bytes**, the script fails with a non-zero exit code and reports the generated size, the 200,000-byte limit, the excess, and the margin in bytes. The limit was raised from 180,000 with the user's approval after adding the opt-in feature set; the minifier now performs case-sensitive local identifier renaming in addition to the literal/operator aliases. The limit is fixed and has no bypass.
 
 ## Project structure
 
 ```text
 tools/build.ps1                  bundler: -Mode dist|test|demo|smoke
-src/Init.lua                     public entry point: Frequency, CreateWindow, Notify, Dialog, RegisterIcons, Destroy
+src/Init.lua                     public entry point: Frequency, CreateWindow, Notify, Dialog, RegisterIcons, Destroy, Stats, Locale, Strict
 src/Core/Signal.lua              pub/sub + Connection
 src/Core/Util.lua                clamp, snap, deepEqual, copy, safeCall, formatNumber, keyName, contrast
 src/Core/JSON.lua                JSON encode/decode in pure Luau
@@ -236,7 +326,8 @@ src/Core/Config.lua              snapshots + JSON persistence with injected fs
 src/Core/Theme.lua               Carbon/Snow tokens + accent
 src/Core/Icons.lua               curated Lucide icon map + register/resolve
 src/Core/New.lua                 instance builder
-src/Core/Motion.lua              TweenService wrapper (respects LowPower)
+src/Core/Motion.lua              TweenService wrapper + presets (respects LowPower)
+src/Core/Locale.lua              optional translation registry with English fallback
 src/Core/Host.lua                ScreenGui host: gethui -> CoreGui -> PlayerGui
 src/UI/Overlay.lua               window popovers (scrim, positioning, closing)
 src/UI/Row.lua                   base row (title, description, control, hairline separator)
@@ -246,6 +337,8 @@ src/UI/Tab.lua                   tab page, button, Select, Section
 src/UI/Section.lua               collapsible card, 1/2 columns, element builders, search
 src/UI/Search.lua                search index, results, scroll, highlight
 src/UI/OpenButton.lua            draggable floating pill that toggles the window
+src/UI/CommandPalette.lua        lazy Ctrl+K command palette
+src/UI/ContextMenu.lua           reusable context menu
 src/Components/Init.lua          name -> component factory map
 src/Components/*.lua             Button, Toggle, Slider, Dropdown, Input, Keybind, ColorPicker, ProgressBar, Paragraph, Divider, Space
 src/Overlays/Layer.lua           global ScreenGui (toasts + dialogs) and Esc stack
