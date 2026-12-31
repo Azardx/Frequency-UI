@@ -1560,7 +1560,8 @@ local ok, result = xpcall(function()
 		assert(emptyHandle ~= nil and focusWin._fCur == nil, "empty overlay should open and blur focus")
 		assert(pressKey(Enum.KeyCode.Tab), "could not press Tab on overlay without items")
 		assert(focusWin._fCur == nil and focusWin.Overlay:IsOpen() == true, "overlay without items should keep old blur+return behavior")
-		focusWin.Overlay:Close()
+		assert(pressKey(Enum.KeyCode.Escape), "could not press Escape on overlay without items")
+		assert(focusWin.Overlay:IsOpen() == false, "Escape should close overlay without focus items")
 		assert(focusWin._fCur == focusButtonItem, "closing empty overlay should restore saved window focus")
 
 		-- Disabled prevFocus is not restored when overlay closes.
@@ -1621,6 +1622,48 @@ local ok, result = xpcall(function()
 		assert(focusWin._fCur == nil, "Escape with dialog open should blur the focused slider")
 		assert(focusWin:IsOpen() == true, "Escape closing dialog must not close the window")
 		expectSliderValue(dialogValue, dialogHits, dialogChanges, "Escape closing dialog must not change slider")
+
+		-- Dialog keyboard focus: Tab trap, disabled skip, activation and focus restore.
+		focusWin:_SetFocus(focusButtonItem)
+		local kbDialogCalls = { 0, 0 }
+		local kbDialog = Frequency:Dialog({
+			Title = "Keyboard Dialog",
+			Content = "Tab cycles enabled buttons",
+			Buttons = {
+				{ Title = "Disabled", Disabled = true, Callback = function() kbDialogCalls[1] += 1 end },
+				{ Title = "First", Callback = function() kbDialogCalls[2] += 1 end },
+				{ Title = "Second", Callback = function() kbDialogCalls[2] += 10 end },
+			},
+		})
+		assert(kbDialog ~= nil and kbDialog.Instance.Parent ~= nil, "keyboard dialog should open")
+		assert(focusWin._fCur == nil and focusWin._fStroke.Enabled == false, "opening dialog should blur and hide window focus ring")
+		local kbButtons = kbDialog.Instance:FindFirstChild("Buttons")
+		local kbDisabled = kbButtons and kbButtons:FindFirstChild("Button1")
+		local kbFirst = kbButtons and kbButtons:FindFirstChild("Button2")
+		local kbSecond = kbButtons and kbButtons:FindFirstChild("Button3")
+		assert(kbDisabled ~= nil and kbFirst ~= nil and kbSecond ~= nil, "keyboard dialog buttons should exist")
+		assert(pressKey(Enum.KeyCode.Tab), "could not Tab into keyboard dialog")
+		local kbStroke = kbDialog.Instance:FindFirstChild("FocusStroke", true)
+		assert(kbStroke ~= nil and kbStroke.Enabled == true and kbStroke.Parent == kbFirst, "Tab should focus first enabled dialog button and skip disabled")
+		assert(pressKey(Enum.KeyCode.Tab), "could not Tab to second dialog button")
+		assert(kbStroke.Enabled == true and kbStroke.Parent == kbSecond, "Tab should advance dialog focus")
+		assert(pressKey(Enum.KeyCode.Tab), "could not Tab wrap dialog focus")
+		assert(kbStroke.Parent == kbFirst, "Tab should wrap dialog focus to first enabled button")
+		assert(pressKey(Enum.KeyCode.Space), "could not activate dialog button with Space")
+		assert(kbDialogCalls[1] == 0 and kbDialogCalls[2] == 1, "Space should activate focused dialog button once")
+		assert(kbDialog.Instance.Parent == nil, "Space activation should close dialog")
+		assert(focusWin._fCur == focusButtonItem and focusWin._fStroke.Parent == focusButton.Instance and focusWin._fStroke.Enabled == true, "closing keyboard dialog should restore previous window focus")
+
+		focusWin:_SetFocus(focusSliderItem)
+		local kbReturnDialog = Frequency:Dialog({
+			Title = "Return Dialog",
+			Buttons = { { Title = "OK", Callback = function() kbDialogCalls[2] += 100 end } },
+		})
+		assert(focusWin._fCur == nil, "second dialog should blur window focus")
+		assert(pressKey(Enum.KeyCode.Tab), "could not Tab into Return dialog")
+		assert(pressKey(Enum.KeyCode.Return), "could not activate Return dialog button")
+		assert(kbDialogCalls[2] == 101 and kbReturnDialog.Instance.Parent == nil, "Return should activate focused dialog button")
+		assert(focusWin._fCur == focusSliderItem and focusWin._fStroke.Parent == focusSlider.Instance, "dialog close should restore slider focus")
 
 		-- TextBox focus isolates keyboard; Escape still clears Search.
 		local searchBox = focusWin.Sidebar and focusWin.Sidebar.SearchBox
@@ -2411,11 +2454,13 @@ local ok, result = xpcall(function()
 			assert(layerGui.DisplayOrder == 100, "overlay layer should stay at DisplayOrder 100")
 			assert(layerGui.DisplayOrder > winA.Instance.DisplayOrder, "overlay layer should stay above active windows")
 		end
+		assert(winA._fCur == nil, "opening dialog should blur saved window focus")
 		firePointer(cxB, cyB, false, true)
 		assert(winA.Instance.DisplayOrder == 99 and winB.Instance.DisplayOrder == 10, "open dialog should block pointer window activation")
-		assert(winA._fCur == itemA, "blocked pointer activation should preserve active window focus")
+		assert(winA._fCur == nil, "blocked pointer activation must not restore window focus while dialog is open")
 		guardDialog:Close()
 		assert(guardDialog.Instance.Parent == nil, "pointer guard dialog should close")
+		assert(winA._fCur == itemA and winA._fStroke.Parent == itemA.v, "closing pointer guard dialog should restore saved window focus")
 		firePointer(cxB, cyB, false, true)
 		assert(winB.Instance.DisplayOrder == 99 and winA.Instance.DisplayOrder == 10, "pointer activation should resume after dialog closes")
 		assert(winA._fCur == nil, "activating winB after dialog should blur winA focus")
@@ -2452,6 +2497,17 @@ local ok, result = xpcall(function()
 		assert(pressKey(Enum.KeyCode.F6), "could not press winA ToggleKey again")
 		assert(winA:IsOpen() == true and winA.Instance.DisplayOrder == 99 and winB.Instance.DisplayOrder == 10, "winA ToggleKey reopen should activate winA")
 		winA:SetToggleKey(false)
+		winA:SetToggleKey(Enum.KeyCode.F7)
+		winB:SetToggleKey(Enum.KeyCode.F7)
+		assert(pressKey(Enum.KeyCode.F7), "could not press colliding ToggleKey F7")
+		assert(winA:IsOpen() == false and winB:IsOpen() == true, "colliding ToggleKey should toggle only the active window")
+		assert(pressKey(Enum.KeyCode.F7), "could not press colliding ToggleKey F7 again")
+		assert(winA:IsOpen() == false and winB:IsOpen() == false, "colliding ToggleKey should follow the active owner after promotion")
+		winA:SetToggleKey(false)
+		winB:SetToggleKey(false)
+		winB:Open()
+		winA:Open()
+		assert(winA.Instance.DisplayOrder == 99 and winB.Instance.DisplayOrder == 10, "collision test should restore active window order")
 
 		winC:Open()
 		assert(winC.Instance.DisplayOrder == 99 and winA.Instance.DisplayOrder == 10 and winB.Instance.DisplayOrder == 10, "opening winC should activate it above winA and winB")

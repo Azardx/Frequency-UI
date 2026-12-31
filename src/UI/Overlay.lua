@@ -66,7 +66,7 @@ end
 function Overlay:_HandleKey(input)
 	local record = self._current
 	local window = self._window
-	if record == nil or input == nil or window == nil or self._destroyed or #self._items == 0 then
+	if record == nil or input == nil or window == nil or self._destroyed then
 		return false
 	end
 	local key = input.KeyCode
@@ -78,6 +78,9 @@ function Overlay:_HandleKey(input)
 	if key == Enum.KeyCode.Escape then
 		self:Close()
 		return true
+	end
+	if #self._items == 0 then
+		return false
 	end
 	if key == Enum.KeyCode.Tab then
 		local available = {}
@@ -243,6 +246,7 @@ function Overlay:Open(opts)
 		connections = {},
 		scrim = nil,
 		closed = false,
+		repositionScheduled = false,
 	}
 
 	local scrim = New("TextButton", {
@@ -261,6 +265,19 @@ function Overlay:Open(opts)
 		Util.safeCall(self._reposition, self, record)
 	end
 
+	local function scheduleReposition()
+		if record.closed or record.repositionScheduled then
+			return
+		end
+		record.repositionScheduled = true
+		task.defer(function()
+			record.repositionScheduled = false
+			if self._current == record and not record.closed then
+				reposition()
+			end
+		end)
+	end
+
 	local function watch(instance, property)
 		if instance == nil then
 			return
@@ -269,7 +286,7 @@ function Overlay:Open(opts)
 			return instance:GetPropertyChangedSignal(property)
 		end)
 		if ok and signal ~= nil then
-			table.insert(record.connections, signal:Connect(reposition))
+			table.insert(record.connections, signal:Connect(scheduleReposition))
 		end
 	end
 
@@ -300,11 +317,7 @@ function Overlay:Open(opts)
 		self._window:_BlurFocus()
 	end
 	reposition()
-	task.defer(function()
-		if self._current == record then
-			reposition()
-		end
-	end)
+	scheduleReposition()
 
 	local manager = self
 	local handle = {

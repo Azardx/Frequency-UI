@@ -26,6 +26,7 @@ local EDGE_MARGIN = 8
 local activeWindow = nil
 local windows = {}
 local activationCounter = 0
+local claimedToggleInputs = setmetatable({}, { __mode = "k" })
 
 local function isFocusable(item, root)
 	if item == nil or item.d == true then
@@ -83,6 +84,28 @@ local function selectFallbackWindow()
 	if best ~= nil and best.Instance ~= nil then
 		best.Instance.DisplayOrder = 99
 	end
+end
+
+local function toggleOwnerForKey(key)
+	if key == false or key == nil then
+		return nil
+	end
+	local best = nil
+	local bestOrder = -math.huge
+	for index = 1, #windows do
+		local candidate = windows[index]
+		if not candidate._destroyed and candidate.ToggleKey == key then
+			if candidate == activeWindow then
+				return candidate
+			end
+			local order = candidate._actOrder or 0
+			if best == nil or order >= bestOrder then
+				best = candidate
+				bestOrder = order
+			end
+		end
+	end
+	return best
 end
 
 local function windowAtPosition(position)
@@ -532,6 +555,7 @@ function Window.new(config)
 		_dragConnections = {},
 		_persistGeneration = 0,
 		_persistDirty = false,
+		_persistScheduled = false,
 		_storeConn = nil,
 		_cameraConn = nil,
 		_cameraSignalConn = nil,
@@ -609,7 +633,10 @@ function Window.new(config)
 		end
 		local currentKey = window.ToggleKey
 		if currentKey ~= false and currentKey ~= nil and input.KeyCode == currentKey then
-			window:Toggle()
+			if claimedToggleInputs[input] ~= true and toggleOwnerForKey(currentKey) == window then
+				claimedToggleInputs[input] = true
+				window:Toggle()
+			end
 		elseif activeWindow == window then
 			window:_HandleFocusInput(input)
 		end
@@ -629,7 +656,6 @@ function Window.new(config)
 			if window._destroyed then
 				return
 			end
-			cfg:SetFlags(store:All())
 			window:_SchedulePersist()
 		end)
 	end
@@ -1059,17 +1085,20 @@ function Window:_SchedulePersist()
 	if self.Config == nil or self._destroyed then
 		return
 	end
+	self._persistDirty = true
+	if self._persistScheduled then
+		return
+	end
+	self._persistScheduled = true
 	self._persistGeneration = self._persistGeneration + 1
 	local generation = self._persistGeneration
-	self._persistDirty = true
 	task.delay(PERSIST_DELAY, function()
-		if self._destroyed then
+		if self._destroyed or self._persistGeneration ~= generation then
 			return
 		end
-		if self._persistGeneration ~= generation then
-			return
-		end
+		self._persistScheduled = false
 		self._persistDirty = false
+		self.Config:SetFlags(self.Store:All())
 		self.Config:Persist()
 	end)
 end
@@ -1079,7 +1108,9 @@ function Window:_PersistNow()
 		return false
 	end
 	self._persistGeneration = self._persistGeneration + 1
+	self._persistScheduled = false
 	self._persistDirty = false
+	self.Config:SetFlags(self.Store:All())
 	return self.Config:Persist()
 end
 
@@ -1134,6 +1165,27 @@ end
 
 function Window:OnDestroy(fn)
 	return self._onDestroy:Connect(fn)
+end
+
+function Window._GetActiveFocus()
+	if activeWindow ~= nil and not activeWindow._destroyed then
+		return activeWindow, activeWindow._fCur
+	end
+	return nil, nil
+end
+
+function Window._RestoreFocus(window, item)
+	if item == nil or window == nil or window._destroyed or not window._open then
+		return false
+	end
+	if window._fCur ~= nil then
+		return false
+	end
+	if table.find(window._fItems, item) == nil or not window:_IsFocusable(item) then
+		return false
+	end
+	window:_SetFocus(item)
+	return true
 end
 
 function Window:_AddFocus(visual, activate, key, tail)
@@ -1364,6 +1416,7 @@ function Window:Destroy()
 
 	if self.Config ~= nil then
 		self._persistGeneration = self._persistGeneration + 1
+		self._persistScheduled = false
 		if self._persistDirty then
 			self._persistDirty = false
 			self.Config:SetFlags(self.Store:All())

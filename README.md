@@ -10,7 +10,7 @@ Frequency UI is a Roblox UI library with a WindUI-style imperative API (window â
 - **Sidebar** with built-in search (filters elements by title, description, tab, and section; clicking a result switches tabs, opens the section, scrolls to the element, and highlights it).
 - **Sections** as collapsible cards with one or two columns.
 - **Components:** Toggle, Slider, Dropdown (single and multi), Input, Keybind, ColorPicker, Button, ProgressBar, Paragraph, Divider, and Space.
-- **Global overlays:** notifications (toasts), stacked modal dialogs with `Esc` support, and anchored popovers (Dropdown/ColorPicker).
+- **Global overlays:** notifications (toasts), stacked modal dialogs with `Esc` support and keyboard focus (`Tab`/`Shift+Tab`, `Return`/`Space`, disabled buttons skipped, focus restored on close), and anchored popovers (Dropdown/ColorPicker).
 - **Reactive flags and optional persistence:** `GetFlag`/`SetFlag`/`OnFlag`, named snapshots (`SaveConfig`/`LoadConfig`), and a per-window JSON file (`Folder`).
 - **Robustness:** callbacks protected with `pcall` + `warn`, tolerance to corrupted JSON, and an idempotent `Destroy()` that disconnects everything.
 
@@ -102,7 +102,7 @@ All components are created through the section builders (`section:Toggle{...}`, 
 | `Divider` | 1 px horizontal line | â€” | `Instance`, `Destroy()` |
 | `Space` | Vertical spacer | `Size=4` (px) | `Instance`, `Destroy()` |
 
-Beyond the components, the library offers `Frequency:Notify{...}` (top-right toasts, up to 4 simultaneous, `Dismiss()`) and `Frequency:Dialog{...}` (modal with scrim, buttons, and `Esc` to close). Details for every field and method are in [`docs/API.md`](docs/API.md).
+Beyond the components, the library offers `Frequency:Notify{...}` (top-right toasts, up to 4 simultaneous, `Dismiss()`) and `Frequency:Dialog{...}` (modal with scrim, keyboard-focusable buttons, and `Esc` to close). Details for every field and method are in [`docs/API.md`](docs/API.md).
 
 ## Themes and accent
 

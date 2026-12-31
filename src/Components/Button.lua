@@ -52,6 +52,7 @@ function Button(ctx, config)
 	local disabled = config.Disabled == true
 	local h, p, u = 0, nil, Enum.UserInputType
 	local rowTween = nil
+	local endedConnection = nil
 
 	local function f()
 		if destroyed or disabled then
@@ -82,6 +83,18 @@ function Button(ctx, config)
 	table.insert(connections, overlay.Activated:Connect(activate))
 	local focusItem = ctx.Window:_AddFocus(row.Root, activate)
 
+	local function stopPress()
+		if endedConnection ~= nil then
+			endedConnection:Disconnect()
+			endedConnection = nil
+		end
+	end
+
+	local function resetPress()
+		p = nil
+		stopPress()
+	end
+
 	overlay.InputBegan:Connect(function(i)
 		if disabled then
 			return
@@ -89,6 +102,15 @@ function Button(ctx, config)
 		local k = i.UserInputType
 		if not p and (k == u.MouseButton1 or k == u.Touch) then
 			p = i
+			if endedConnection == nil then
+				endedConnection = game:GetService("UserInputService").InputEnded:Connect(function(ended)
+					if not disabled and p and ended.UserInputType == p.UserInputType then
+						p = nil
+						stopPress()
+						f()
+					end
+				end)
+			end
 			f()
 		end
 	end)
@@ -106,16 +128,9 @@ function Button(ctx, config)
 			return
 		end
 		h = 0
-		p = nil
+		resetPress()
 		f()
 	end)
-
-	table.insert(connections, game:GetService("UserInputService").InputEnded:Connect(function(i)
-		if not disabled and p and i.UserInputType == p.UserInputType then
-			p = nil
-			f()
-		end
-	end))
 
 	if disabled then
 		row.SetDisabled(true)
@@ -146,7 +161,7 @@ function Button(ctx, config)
 		disabled = nextValue
 		if disabled then
 			h = 0
-			p = nil
+			resetPress()
 			if rowTween ~= nil then
 				rowTween:Cancel()
 				rowTween = nil
@@ -170,6 +185,7 @@ function Button(ctx, config)
 			return
 		end
 		destroyed = true
+		stopPress()
 		for index = 1, #connections do
 			connections[index]:Disconnect()
 		end

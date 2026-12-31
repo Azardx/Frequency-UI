@@ -3,6 +3,7 @@ local New = require("Core.New")
 local Icons = require("Core.Icons")
 local Util = require("Core.Util")
 local Theme = require("Core.Theme")
+local Window = require("UI.Window")
 local Layer = require("Overlays.Layer")
 
 local Dialog = {}
@@ -17,12 +18,19 @@ local BUTTON_WIDTH = 92
 local BUTTON_HEIGHT = 30
 local BUTTON_GAP = 8
 local DIALOG_BASE_ZINDEX = 10
-local nextDialogZIndex = DIALOG_BASE_ZINDEX
+local usedZIndexes = {}
 
 local function allocateDialogZIndex()
-	local scrimZIndex = nextDialogZIndex
-	nextDialogZIndex = scrimZIndex + 2
+	local scrimZIndex = DIALOG_BASE_ZINDEX
+	while usedZIndexes[scrimZIndex] do
+		scrimZIndex += 2
+	end
+	usedZIndexes[scrimZIndex] = true
 	return scrimZIndex
+end
+
+local function releaseDialogZIndex(scrimZIndex)
+	usedZIndexes[scrimZIndex] = nil
 end
 
 local function toText(value)
@@ -57,19 +65,39 @@ function Dialog.show(config, theme, lowPower)
 
 	local gui = Layer.get()
 	local scrimZIndex = allocateDialogZIndex()
+	local uis = game:GetService("UserInputService")
 
 	local dismissible = config.Dismissible ~= false
 	local closed = false
 	local handle = {}
 	local scrim = nil
 	local card = nil
+	local focusStroke = nil
+	local focusEntries = {}
+	local focusIndex = nil
+
+	local restoreWindow, restoreItem = nil, nil
+	if type(Window._GetActiveFocus) == "function" then
+		restoreWindow, restoreItem = Window._GetActiveFocus()
+		if restoreWindow ~= nil and restoreItem ~= nil then
+			restoreWindow:_BlurFocus()
+		end
+	end
 
 	local function close()
 		if closed then
 			return
 		end
 		closed = true
+		focusIndex = nil
+		if focusStroke ~= nil then
+			focusStroke.Enabled = false
+			if card ~= nil then
+				focusStroke.Parent = card
+			end
+		end
 		Layer.popDialog(handle)
+		releaseDialogZIndex(scrimZIndex)
 		local currentScrim = scrim
 		scrim = nil
 		if currentScrim ~= nil then
@@ -84,10 +112,68 @@ function Dialog.show(config, theme, lowPower)
 				currentCard:Destroy()
 			end)
 		end
+		if restoreWindow ~= nil and restoreItem ~= nil and type(Window._RestoreFocus) == "function" then
+			Window._RestoreFocus(restoreWindow, restoreItem)
+		end
+	end
+
+	local function applyFocusRing()
+		local entry = focusIndex ~= nil and focusEntries[focusIndex] or nil
+		if focusStroke == nil then
+			return
+		end
+		if entry ~= nil then
+			focusStroke.Parent = entry.Button
+			focusStroke.Enabled = true
+		else
+			focusStroke.Enabled = false
+			if card ~= nil then
+				focusStroke.Parent = card
+			end
+		end
+	end
+
+	local function moveFocus(direction)
+		local count = #focusEntries
+		if count == 0 then
+			return false
+		end
+		local target
+		if focusIndex == nil then
+			target = direction > 0 and 1 or count
+		else
+			target = (focusIndex - 1 + direction) % count + 1
+		end
+		focusIndex = target
+		applyFocusRing()
+		return true
+	end
+
+	local function activateFocused()
+		local entry = focusIndex ~= nil and focusEntries[focusIndex] or nil
+		if entry == nil then
+			return false
+		end
+		entry.Activate()
+		return true
 	end
 
 	handle.Close = close
 	handle.Dismissible = dismissible
+	handle._HandleKey = function(input)
+		if closed or input == nil then
+			return false
+		end
+		local key = input.KeyCode
+		if key == Enum.KeyCode.Tab then
+			local reverse = uis ~= nil and (uis:IsKeyDown(Enum.KeyCode.LeftShift) or uis:IsKeyDown(Enum.KeyCode.RightShift))
+			moveFocus(reverse and -1 or 1)
+			return true
+		elseif key == Enum.KeyCode.Return or key == Enum.KeyCode.KeypadEnter or key == Enum.KeyCode.Space then
+			return activateFocused()
+		end
+		return false
+	end
 
 	scrim = New("TextButton", {
 		Name = "DialogScrim",
@@ -288,7 +374,7 @@ function Dialog.show(config, theme, lowPower)
 				}),
 			})
 			local callback = spec.Callback
-			button.Activated:Connect(function()
+			local function activate()
 				if closed or buttonDisabled then
 					return
 				end
@@ -296,7 +382,11 @@ function Dialog.show(config, theme, lowPower)
 				if callback ~= nil then
 					Util.safeCall(callback)
 				end
-			end)
+			end
+			button.Activated:Connect(activate)
+			if not buttonDisabled then
+				focusEntries[#focusEntries + 1] = { Button = button, Activate = activate }
+			end
 			table.insert(buttonRowChildren, button)
 		end
 		table.insert(cardChildren, New("Frame", {
@@ -306,6 +396,16 @@ function Dialog.show(config, theme, lowPower)
 			BorderSizePixel = 0,
 			LayoutOrder = 3,
 		}, buttonRowChildren))
+	end
+
+	if #focusEntries > 0 then
+		focusStroke = New("UIStroke", {
+			Name = "FocusStroke",
+			Thickness = 2,
+			Color = theme.FocusRing,
+			Enabled = false,
+		})
+		table.insert(cardChildren, focusStroke)
 	end
 
 	local scale = nil

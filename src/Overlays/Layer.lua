@@ -30,7 +30,7 @@ local function dropListener()
 end
 
 local function onInputBegan(input, _gameProcessed)
-	if input == nil or input.KeyCode ~= Enum.KeyCode.Escape then
+	if input == nil then
 		return
 	end
 	if KeyCapture.isSuppressed(input) then
@@ -46,11 +46,17 @@ local function onInputBegan(input, _gameProcessed)
 	if top == nil then
 		return
 	end
-	if top.Dismissible == false then
+	if input.KeyCode == Enum.KeyCode.Escape then
+		if top.Dismissible == false then
+			return
+		end
+		if type(top.Close) == "function" then
+			Util.safeCall(top.Close, top)
+		end
 		return
 	end
-	if type(top.Close) == "function" then
-		Util.safeCall(top.Close, top)
+	if type(top._HandleKey) == "function" then
+		Util.safeCall(top._HandleKey, top, input)
 	end
 end
 

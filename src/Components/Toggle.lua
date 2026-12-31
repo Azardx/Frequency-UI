@@ -76,6 +76,19 @@ function Toggle(ctx, config)
 	local knobTween = nil
 	local focusItem = nil
 	local h, p, u = 0, nil, Enum.UserInputType
+	local endedConnection = nil
+
+	local function stopPress()
+		if endedConnection ~= nil then
+			endedConnection:Disconnect()
+			endedConnection = nil
+		end
+	end
+
+	local function resetPress()
+		p = nil
+		stopPress()
+	end
 
 	local function f()
 		if destroyed or disabled then
@@ -118,7 +131,7 @@ function Toggle(ctx, config)
 			knobTween:Cancel()
 			knobTween = nil
 		end
-		if animate and ctx.Motion ~= nil then
+		if animate and not disabled and ctx.Motion ~= nil then
 			knobTween = ctx.Motion:Tween(
 				knob,
 				KNOB_DURATION,
@@ -163,7 +176,7 @@ function Toggle(ctx, config)
 		overlay.Active = not disabled
 		if disabled then
 			h = 0
-			p = nil
+			resetPress()
 		end
 		ctx.Window:_DisableFocus(focusItem, disabled)
 		apply(not not state:Get(), false)
@@ -210,6 +223,18 @@ function Toggle(ctx, config)
 		local k = i.UserInputType
 		if not p and (k == u.MouseButton1 or k == u.Touch) then
 			p = i
+			if endedConnection == nil then
+				endedConnection = game:GetService("UserInputService").InputEnded:Connect(function(ended)
+					if destroyed or disabled then
+						return
+					end
+					if p and ended.UserInputType == p.UserInputType then
+						p = nil
+						stopPress()
+						f()
+					end
+				end)
+			end
 			f()
 		end
 	end)
@@ -227,25 +252,16 @@ function Toggle(ctx, config)
 			return
 		end
 		h = 0
-		p = nil
+		resetPress()
 		f()
 	end)
-
-	table.insert(connections, game:GetService("UserInputService").InputEnded:Connect(function(i)
-		if destroyed or disabled then
-			return
-		end
-		if p and i.UserInputType == p.UserInputType then
-			p = nil
-			f()
-		end
-	end))
 
 	handle.Destroy = function()
 		if destroyed then
 			return
 		end
 		destroyed = true
+		stopPress()
 		for index = 1, #connections do
 			connections[index]:Disconnect()
 		end

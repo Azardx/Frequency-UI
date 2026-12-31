@@ -23,11 +23,11 @@ local SCROLL_OFFSET = 8
 local Controller = {}
 Controller.__index = Controller
 
-local function contains(haystack, needle)
-	if type(haystack) ~= "string" then
-		return false
+local function lowerOrEmpty(value)
+	if type(value) == "string" then
+		return string.lower(value)
 	end
-	return string.find(string.lower(haystack), needle, 1, true) ~= nil
+	return ""
 end
 
 function Controller:_CreateRow(index)
@@ -239,10 +239,15 @@ function Controller:Refresh()
 					and section ~= nil
 					and section._destroyed ~= true
 					and entry.Element ~= nil then
-					if contains(entry.Title, query)
-						or contains(entry.Desc, query)
-						or contains(tab.Title, query)
-						or contains(section.Title, query) then
+					local haystack = entry._searchText
+					if haystack == nil then
+						haystack = lowerOrEmpty(entry.Title)
+							.. "\0" .. lowerOrEmpty(entry.Desc)
+							.. "\0" .. lowerOrEmpty(tab.Title)
+							.. "\0" .. lowerOrEmpty(section.Title)
+						entry._searchText = haystack
+					end
+					if string.find(haystack, query, 1, true) ~= nil then
 						matches[#matches + 1] = entry
 					end
 				end
