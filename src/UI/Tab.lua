@@ -6,12 +6,18 @@ local Section = require("UI.Section")
 
 local Tab = {}
 
-local BUTTON_HEIGHT = 36
+local BUTTON_HEIGHT = 40
 local ICON_SIZE = 16
-local ICON_X = 10
-local TITLE_X_ICON = 34
-local TITLE_X_PLAIN = 12
-local TITLE_RIGHT = 10
+local ICON_X = 14
+local TITLE_X_ICON = 38
+local TITLE_X_PLAIN = 16
+local TITLE_RIGHT = 30
+local SIGNAL_WIDTH = 3
+local SIGNAL_HEIGHT = 18
+local SPECTRUM_WIDTH = 14
+local SPECTRUM_HEIGHT = 14
+local SPECTRUM_RIGHT = 12
+local SPECTRUM_BARS = { 5, 10, 7, 12 }
 local SCROLLBAR_THICKNESS = 4
 local SCROLLER_BOTTOM = 16
 
@@ -71,26 +77,62 @@ function Tab.new(window, config)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 
+	local signal = New("Frame", {
+		Size = UDim2.fromOffset(SIGNAL_WIDTH, SIGNAL_HEIGHT),
+		Position = UDim2.new(0, 0, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		BackgroundColor3 = theme.Accent,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+	}, {
+		New("UICorner", {
+			CornerRadius = UDim.new(1, 0),
+		}),
+	})
+
+	local stroke = New("UIStroke", {
+		Color = theme.ControlStrokeColor,
+		Transparency = 1,
+		Thickness = 1,
+	})
+
+	local spectrumBars = {}
+	for barIndex = 1, #SPECTRUM_BARS do
+		spectrumBars[barIndex] = New("Frame", {
+			Size = UDim2.fromOffset(2, SPECTRUM_BARS[barIndex]),
+			Position = UDim2.new(0, (barIndex - 1) * 4, 1, 0),
+			AnchorPoint = Vector2.new(0, 1),
+			BackgroundColor3 = barIndex % 2 == 0 and theme.GlowColor or theme.Accent,
+			BackgroundTransparency = 0,
+			BorderSizePixel = 0,
+		})
+	end
+	local spectrum = New("Frame", {
+		Size = UDim2.fromOffset(SPECTRUM_WIDTH, SPECTRUM_HEIGHT),
+		Position = UDim2.new(1, -SPECTRUM_RIGHT, 0.5, 0),
+		AnchorPoint = Vector2.new(1, 0.5),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Visible = false,
+	}, spectrumBars)
+
 	local buttonChildren = {
 		New("UICorner", {
 			CornerRadius = UDim.new(0, theme.RadiusControl),
 		}),
-		New("UIStroke", {
-			Color = theme.ControlStrokeColor,
-			Transparency = theme.ControlStrokeTransparency,
-			Thickness = 1,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		}),
+		stroke,
+		signal,
 	}
 	if iconLabel ~= nil then
 		buttonChildren[#buttonChildren + 1] = iconLabel
 	end
 	buttonChildren[#buttonChildren + 1] = titleLabel
+	buttonChildren[#buttonChildren + 1] = spectrum
 
 	local button = New("TextButton", {
 		Name = "Button",
 		Size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
-		BackgroundColor3 = theme.ControlColor,
+		BackgroundColor3 = theme.Accent,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Text = "",
@@ -145,6 +187,9 @@ function Tab.new(window, config)
 		Button = button,
 		Label = titleLabel,
 		IconLabel = iconLabel,
+		Signal = signal,
+		Spectrum = spectrum,
+		Stroke = stroke,
 		Scroller = scroller,
 		Content = content,
 		Active = false,
@@ -161,6 +206,9 @@ function Tab.new(window, config)
 		end
 		button.BackgroundColor3 = theme.ControlColor
 		button.BackgroundTransparency = theme.ControlTransparency
+		signal.BackgroundTransparency = 0.55
+		stroke.Color = theme.ControlStrokeColor
+		stroke.Transparency = theme.ControlStrokeTransparency
 	end))
 
 	table.insert(connections, button.MouseLeave:Connect(function()
@@ -168,6 +216,8 @@ function Tab.new(window, config)
 			return
 		end
 		button.BackgroundTransparency = 1
+		signal.BackgroundTransparency = 1
+		stroke.Transparency = 1
 	end))
 
 	local function activate()

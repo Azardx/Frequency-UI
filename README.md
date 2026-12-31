@@ -4,7 +4,7 @@ Luau interface library for Roblox scripts and hubs: **a single file** (`dist/Fre
 
 ## What it is
 
-Frequency UI is a Roblox UI library with a WindUI-style imperative API (window → tabs → sections → components) and a layered "dark glass" look inspired by S7x: tinted sidebar with a hairline divider, top sheen and glow, translucent logo badge, and low-opacity card/control outlines. Everything is built in code, with no Studio plugins, Rojo, or external libraries:
+Frequency UI is a Roblox UI library with a WindUI-style imperative API (window → tabs → sections → components) and a layered "dark glass" look inspired by S7x: tinted sidebar with a hairline divider and a branded channel deck (spectrum bars on the active tab, ghost equalizer watermark), top sheen and glow, translucent logo badge, and low-opacity card/control outlines. Everything is built in code, with no Studio plugins, Rojo, or external libraries:
 
 - **Window** draggable by its titlebar (mouse and touch), with viewport auto-fit, open/close animation, an optional floating button, and a toggle key (`RightShift` by default).
 - **Sidebar** with built-in search (filters elements by title, description, tab, and section; clicking a result switches tabs, opens the section, scrolls to the element, and highlights it).
@@ -37,12 +37,12 @@ The default theme, **Carbon**, is translucent dark glass (`#0B0C0E` with 0.12 tr
  └──────────────────────────────────────────────────────────┘
 ```
 
-- **Sidebar (208 px):** search field (`Search…`, 34 px) and tab list in 36 px rows. The active tab is a **solid rounded button** (radius 10) in the accent color with `OnAccent` text and icon (on Carbon: white background, dark text).
+- **Sidebar (208 px):** search field (`Search…`, 34 px), a small `CHANNELS` deck header and a tab list in 40 px rows with a ghost equalizer watermark at the bottom. The active tab is a tinted accent-glass row (radius 10) with an `Accent` signal rail on the left, an `Accent` outline and a four-bar mini spectrum (alternating `Accent` and `GlowColor`) on the right; inactive tabs stay clean with a subtle hover.
 - **Content area:** transparent background, per-tab scrolling, 16 px padding. Each section is a card with radius 14, a header with a chevron and title, and a body with 6 px spacing (or a two-column grid).
 - **Control rows:** translucent light surface with radius 12, a 3×16 px vertical accent bar on the left, title and description on the left, and the control on the right. Height is 56 px with a description and 44 px without one.
 - **Controls:** Toggle on a pill track with an animated knob; Slider with a thin track, accent fill and knob, and a numeric value beside it; Dropdown in a 28 px rounded button (radius 8); Input and Keybind in 28 px fields; ColorPicker in a square swatch that opens the popover; Button in three variants (`Default`, `Accent`, `Danger`); ProgressBar on a pill track.
 - **Popovers:** float in `OverlayFrame`, above the body and inside the panel (following auto-fit scale), with a transparent scrim that closes on an outside click. Dropdown and ColorPicker reposition when scrolling the page or dragging the window.
-- **Snow (light theme):** light glass `#F2F3F5` (0.04 transparency), dark text and strokes `#0B0C0E`, black translucent surfaces and controls, and `#0B0C0E` accent (the active tab is dark with white text). Status colors are the same in both themes: `Success` `#30D158`, `Warning` `#FFD60A`, `Error` `#FF453A`, `Info` `#0A84FF`.
+- **Snow (light theme):** light glass `#F2F3F5` (0.04 transparency), dark text and strokes `#0B0C0E`, black translucent surfaces and controls, and `#0B0C0E` accent (the active tab uses the same tinted glass, rail, outline and spectrum treatment in dark ink). Status colors are the same in both themes: `Success` `#30D158`, `Warning` `#FFD60A`, `Error` `#FF453A`, `Info` `#0A84FF`.
 - **Accent:** any `Color3` in `Accent` recolors the logo bars, active tab, row side bars, toggles, sliders, progress, checks, and accent buttons; text over the accent (`OnAccent`) is chosen automatically by contrast.
 
 ## Installation

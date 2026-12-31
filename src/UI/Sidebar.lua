@@ -12,7 +12,9 @@ local SEARCH_ICON_SIZE = 14
 local SEARCH_ICON_X = 10
 local SEARCH_TEXT_X = 30
 local SEARCH_TEXT_RIGHT = 8
-local TAB_LIST_TOP = 52
+local DECK_HEADER_TOP = 52
+local DECK_HEADER_HEIGHT = 14
+local TAB_LIST_TOP = 74
 local TAB_LIST_GAP = 4
 
 function Sidebar.new(window)
@@ -64,10 +66,74 @@ function Sidebar.new(window)
 			Color = theme.ControlStrokeColor,
 			Transparency = theme.ControlStrokeTransparency,
 			Thickness = 1,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		}),
 		searchIcon,
 		searchBox,
+	})
+
+	local watermarkBars = {}
+	local watermarkHeights = { 22, 46, 32, 58 }
+	for barIndex = 1, 4 do
+		watermarkBars[barIndex] = New("Frame", {
+			Size = UDim2.fromOffset(10, watermarkHeights[barIndex]),
+			Position = UDim2.new(0.5, -35 + (barIndex - 1) * 20, 1, -16 - watermarkHeights[barIndex]),
+			BackgroundColor3 = barIndex % 2 == 0 and theme.GlowColor or theme.Accent,
+			BackgroundTransparency = 0.90,
+			BorderSizePixel = 0,
+		})
+	end
+	local watermark = New("Frame", {
+		Position = UDim2.new(0, 0, 1, 0),
+		Size = UDim2.new(1, 0, 0, 80),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+	}, watermarkBars)
+
+	local markBars = {}
+	local markHeights = { 3, 6, 4, 8 }
+	for barIndex = 1, #markHeights do
+		markBars[barIndex] = New("Frame", {
+			Size = UDim2.fromOffset(2, markHeights[barIndex]),
+			Position = UDim2.new(0, (barIndex - 1) * 3, 1, 0),
+			AnchorPoint = Vector2.new(0, 1),
+			BackgroundColor3 = theme.Accent,
+			BackgroundTransparency = 0.35,
+			BorderSizePixel = 0,
+		})
+	end
+	local deckHeader = New("Frame", {
+		Name = "DeckHeader",
+		Position = UDim2.new(0, MARGIN, 0, DECK_HEADER_TOP),
+		Size = UDim2.new(1, -(MARGIN * 2), 0, DECK_HEADER_HEIGHT),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+	}, {
+		New("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 4, 0.5, 0),
+			Size = UDim2.fromOffset(11, 10),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+		}, markBars),
+		New("TextLabel", {
+			Position = UDim2.new(0, 20, 0, 0),
+			Size = UDim2.new(0, 60, 1, 0),
+			BackgroundTransparency = 1,
+			FontFace = Font.new(theme.FontFamily, Enum.FontWeight.Medium),
+			TextSize = 10,
+			TextColor3 = theme.TextSecondary,
+			TextTransparency = theme.TextSecondaryTransparency,
+			Text = "CHANNELS",
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}),
+		New("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 86, 0.5, 0),
+			Size = UDim2.new(1, -90, 0, 1),
+			BackgroundColor3 = theme.DividerColor,
+			BackgroundTransparency = theme.DividerTransparency,
+			BorderSizePixel = 0,
+		}),
 	})
 
 	local listSize = UDim2.new(1, -(MARGIN * 2), 1, -(TAB_LIST_TOP + MARGIN))
@@ -121,7 +187,9 @@ function Sidebar.new(window)
 			BorderSizePixel = 0,
 			ZIndex = 2,
 		}),
+		watermark,
 		searchContainer,
+		deckHeader,
 		tabList,
 		results,
 	})
@@ -132,6 +200,7 @@ function Sidebar.new(window)
 		SearchContainer = searchContainer,
 		SearchBox = searchBox,
 		SearchIcon = searchIcon,
+		DeckHeader = deckHeader,
 		TabList = tabList,
 		Results = results,
 		Tabs = {},
@@ -167,34 +236,37 @@ function Sidebar:SetActive(activeTab)
 
 		local button = tab.Button
 		if button ~= nil and button.Parent ~= nil then
-			if active then
-				button.BackgroundColor3 = theme.Accent
-				button.BackgroundTransparency = 0
-			else
-				button.BackgroundTransparency = 1
-			end
+			button.BackgroundColor3 = theme.Accent
+			button.BackgroundTransparency = active and 0.88 or 1
+		end
+
+		local stroke = tab.Stroke
+		if stroke ~= nil then
+			stroke.Color = active and theme.Accent or theme.ControlStrokeColor
+			stroke.Transparency = active and 0.68 or 1
+		end
+
+		local signal = tab.Signal
+		if signal ~= nil then
+			signal.BackgroundColor3 = theme.Accent
+			signal.BackgroundTransparency = active and 0 or 1
+		end
+
+		local spectrum = tab.Spectrum
+		if spectrum ~= nil then
+			spectrum.Visible = active
 		end
 
 		local label = tab.Label
 		if label ~= nil and label.Parent ~= nil then
-			if active then
-				label.TextColor3 = theme.OnAccent
-				label.TextTransparency = 0
-			else
-				label.TextColor3 = theme.TextSecondary
-				label.TextTransparency = theme.TextSecondaryTransparency
-			end
+			label.TextColor3 = active and theme.TextPrimary or theme.TextSecondary
+			label.TextTransparency = active and 0 or theme.TextSecondaryTransparency
 		end
 
 		local icon = tab.IconLabel
 		if icon ~= nil and icon.Parent ~= nil then
-			if active then
-				icon.ImageColor3 = theme.OnAccent
-				icon.ImageTransparency = 0
-			else
-				icon.ImageColor3 = theme.TextSecondary
-				icon.ImageTransparency = theme.TextSecondaryTransparency
-			end
+			icon.ImageColor3 = active and theme.Accent or theme.TextSecondary
+			icon.ImageTransparency = active and 0 or theme.TextSecondaryTransparency
 		end
 	end
 end
